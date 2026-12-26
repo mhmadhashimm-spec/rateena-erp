@@ -1,0 +1,366 @@
+@import "tailwindcss";
+
+/* ---- IBM Plex Sans Arabic: loaded via next/font/local in layout.tsx (preloaded woff2, --font-ibm) ---- */
+
+@theme {
+  --font-sans: var(--font-ibm), "IBM Arabic", Arial, "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+  --color-ink: #060e1c;
+  --color-ink-2: #0b172a;
+  --color-ink-3: #152640;
+  --color-sun: #248a18;
+  --color-sun-600: #248a18;
+  --color-sun-50: #edf9e8;
+  --color-canvas: #f3f7fa;
+  --color-line: #dfe6ec;
+  --color-muted: #667b8d;
+  --color-ok: #248a18;
+  --color-bad: #b73855;
+  --color-info: #3578e5;
+  --color-txt: #132435;
+  --color-page: #f3f7fa;
+  --color-card: #ffffff;
+  --color-field: #ffffff;
+  --color-soft: #f4f7fa;
+  --color-soft2: #e8f1f5;
+}
+
+/* ---- Solaria / Rateena semantic tokens: light (default) ---- */
+:root {
+  color-scheme: light;
+  --rateena-navy: #060e1c;
+  --rateena-surface: #0b172a;
+  --rateena-surface2: #101f35;
+  --rateena-surface3: #152640;
+  --rateena-border: #20324c;
+  --rateena-green: #49d819;
+  --rateena-green-soft: #a8fd69;
+  --rateena-yellow: #ffce29;
+  --rateena-blue: #4d8fff;
+  --rateena-red: #fb6581;
+  --page: #f3f7fa;
+  --card: #ffffff;
+  --field: #ffffff;
+  --text: #132435;
+  --muted: #667b8d;
+  --border: #dfe6ec;
+  --border-soft: #e8eef3;
+  --soft: #f4f7fa;
+  --soft2: #e8f1f5;
+  --green: #248a18;
+  --green-dark: #1d7313;
+  --green-tint: #edf9e8;
+  --green-border: #d6eecb;
+  --green-ink: #248a18;
+  --blue-bg: #eaf2ff;
+  --blue-ink: #3578e5;
+  --amber-bg: #fff3df;
+  --amber-ink: #a67b18;
+  --amber-border: #f3dfae;
+  --danger-bg: #fff0f4;
+  --danger-border: #f5d3da;
+  --purple-bg: #f1edfb;
+  --purple-ink: #7a5fd0;
+  --shadow: 0 2px 6px rgba(23, 65, 82, .035);
+  /* Tailwind token bridge */
+  --color-canvas: var(--page);
+  --color-line: var(--border);
+  --color-muted: var(--muted);
+  --color-txt: var(--text);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-field: var(--field);
+  --color-soft: var(--soft);
+  --color-soft2: var(--soft2);
+  --color-sun: var(--green);
+  --color-sun-600: var(--green-ink);
+  --color-sun-50: var(--green-tint);
+  --color-ok: var(--green-ink);
+  --color-bad: #b73855;
+  --color-info: #3578e5;
+}
+
+/* ---- Solaria dark theme (html[data-theme=dark], saved in localStorage rateena-theme) ---- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #060e1c;
+  --card: #0b172a;
+  --field: #101f35;
+  --text: #f0f7ff;
+  --muted: #91a4bb;
+  --border: #20324c;
+  --border-soft: #1a2c44;
+  --soft: #101f35;
+  --soft2: #152640;
+  --green: #49d819;
+  --green-dark: #a8fd69;
+  --green-tint: #17351e;
+  --green-border: #2c512c;
+  --green-ink: #a8fd69;
+  --blue-bg: #142a4d;
+  --blue-ink: #4d8fff;
+  --amber-bg: #3c3014;
+  --amber-ink: #ffce29;
+  --amber-border: #5c4a1e;
+  --danger-bg: #3b1a29;
+  --danger-border: #713043;
+  --purple-bg: #292044;
+  --purple-ink: #a99aff;
+  --shadow: 0 14px 40px rgba(0, 0, 0, .22);
+  --color-bad: #fb6581;
+  --color-info: #4d8fff;
+}
+
+html, body { background: var(--page); color: var(--text); font-family: var(--font-ibm), "IBM Arabic", Arial, "Segoe UI", Tahoma, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font-size: 14px; line-height: 1.55; }
+[dir="rtl"] body { letter-spacing: 0; line-height: 1.65; }
+body { min-height: 100vh; }
+* { scrollbar-width: thin; scrollbar-color: var(--soft2) transparent; }
+::selection { background: var(--green-tint); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
+
+/* ---- Cards / panels (Solaria radius 10 + soft shadow) ---- */
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); color: var(--text); }
+.card-pad { padding: 18px; }
+.label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+
+/* ---- Forms ---- */
+.inp { width: 100%; background: var(--field); border: 1px solid var(--border); border-radius: 7px; padding: 8px 11px; min-height: 38px; font-size: 14px; color: var(--text); outline: none; transition: border-color .15s, box-shadow .15s; }
+.inp:focus { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent); }
+.inp:disabled { background: var(--soft); color: var(--muted); }
+.inp::placeholder { color: var(--muted); opacity: .75; }
+textarea.inp { min-height: 76px; resize: vertical; }
+.inp.ps-9 { padding-inline-start: 2.25rem; }
+.inp.pe-8 { padding-inline-end: 2rem; }
+@media (min-width: 1024px) { .lg\:hidden { display: none !important; } }
+select.inp option { background: var(--field); color: var(--text); }
+
+/* ---- Buttons (Solaria: radius 7, min-height 37, green primary) ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 37px; padding: 0 14px; border-radius: 7px; font-weight: 500; font-size: 12.5px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; transition: all .15s; white-space: nowrap; box-shadow: var(--shadow); }
+.btn:hover { background: var(--soft); border-color: var(--green); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-primary { background: var(--green); border-color: var(--green); color: #fff; box-shadow: 0 2px 3px color-mix(in srgb, var(--green) 18%, transparent); }
+.btn-primary:hover { background: var(--green-dark); border-color: var(--green-dark); }
+html[data-theme="dark"] .btn-primary { color: #082409; }
+.btn-dark { background: #0b172a; border-color: #0b172a; color: #fff; box-shadow: none; }
+.btn-dark:hover { background: #152640; border-color: #152640; }
+.btn-danger { background: var(--danger-bg); color: var(--color-bad); border-color: var(--danger-border); box-shadow: none; }
+.btn-danger:hover { background: var(--danger-bg); border-color: var(--color-bad); }
+.btn-sm { min-height: 30px; padding: 0 10px; font-size: 11.5px; border-radius: 6px; }
+.btn-icon { padding: 0; width: 34px; min-height: 34px; border-color: transparent; background: transparent; color: var(--muted); box-shadow: none; }
+.btn-icon:hover { background: var(--soft); border-color: transparent; color: var(--green-ink); }
+.btn-icon.btn-danger { background: transparent; border-color: transparent; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); cursor: pointer; transition: all .15s; flex-shrink: 0; }
+.icon-btn:hover { background: var(--soft); color: var(--green-ink); }
+
+/* ---- Tables (Solaria density) ---- */
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text); }
+.tbl th { text-align: start; font-weight: 500; font-size: 11px; color: var(--muted); background: var(--soft); padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; }
+.tbl td { padding: 10px 14px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; line-height: 1.55; }
+.tbl tbody tr { transition: background .12s; }
+.tbl tbody tr:hover { background: var(--green-tint); }
+.tbl tr.clickable { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.record-cell { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.record-icon { width: 30px; height: 30px; border-radius: 7px; background: var(--soft); color: var(--muted); display: inline-grid; place-items: center; flex-shrink: 0; }
+
+/* ---- Badges / status ---- */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.b-gray { background: var(--soft2); color: var(--muted); }
+.b-green { background: var(--green-tint); color: var(--green-ink); }
+.b-red { background: var(--danger-bg); color: var(--color-bad); }
+.b-amber { background: var(--amber-bg); color: var(--amber-ink); }
+.b-blue { background: var(--blue-bg); color: var(--blue-ink); }
+.b-purple { background: var(--purple-bg); color: var(--purple-ink); }
+.alert-red { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--color-bad); }
+.alert-amber { background: var(--amber-bg); border: 1px solid var(--amber-border); color: var(--amber-ink); }
+.banner-green { background: var(--green-tint); border-color: var(--green-border); }
+
+/* ---- Sidebar (Solaria) ---- */
+.sidebar { background: linear-gradient(180deg, #07142a, #07111f); color: #91a4bb; scrollbar-color: #20324c transparent; }
+.brand-solar { display: flex; align-items: center; gap: 9px; padding: 24px 22px 18px; min-height: 75px; flex-shrink: 0; }
+.brand-logo-mark { width: 42px; height: 42px; object-fit: contain; flex-shrink: 0; }
+.brand-wordmark { width: 112px; height: 39px; object-fit: contain; object-position: left center; }
+[dir="rtl"] .brand-wordmark { object-position: right center; }
+.workspace-solar { margin: 0 18px 20px; padding: 11px 10px; background: #101f35; border: 1px solid #20324c; border-radius: 9px; display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.workspace-avatar { width: 33px; height: 33px; border-radius: 7px; background: #152640; color: #a8fd69; display: grid; place-items: center; flex-shrink: 0; }
+.workspace-solar strong { font-size: 12px; font-weight: 500; color: #f0f7ff; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-solar .ws-sub { font-size: 10px; color: #91a4bb; display: block; margin-top: 2px; }
+.ws-chevron { color: #91a4bb; margin-inline-start: auto; flex-shrink: 0; }
+.sidebar-nav { padding: 0 13px; flex: 1; overflow-y: auto; }
+.nav-group-solar { margin-bottom: 18px; }
+.nav-label-solar { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 13px; margin-bottom: 7px; font-size: 10px; font-weight: 500; color: #7288a1; background: none; border: 0; cursor: pointer; }
+.nav-label-solar:hover { color: #91a4bb; }
+.nav-link { display: flex; align-items: center; gap: 11px; min-height: 39px; padding: 9px 13px; border-radius: 7px; color: #91a4bb; font-size: 12.5px; font-weight: 400; transition: all .15s; margin: 2px 0; }
+.nav-link svg { color: #91a4bb; flex-shrink: 0; }
+.nav-link:hover { background: #152640; color: #f0f7ff; }
+.nav-link.active { background: linear-gradient(110deg, #31791b, #43b71c); color: #fff; font-weight: 500; box-shadow: inset 3px 0 0 #a8fd69; }
+.nav-link.active svg { color: #fff; }
+[dir="rtl"] .nav-link.active { box-shadow: inset -3px 0 0 #a8fd69; }
+.sidebar-bottom-solar { margin-top: auto; padding: 0 13px 15px; flex-shrink: 0; }
+.solar-note { margin: 0 5px 12px; padding: 13px 13px 11px; border: 1px solid #20324c; background: linear-gradient(120deg, #142d25, #101f35); border-radius: 9px; position: relative; overflow: hidden; }
+.solar-note:after { content: ""; width: 100px; height: 100px; border: 1px solid #315549; border-radius: 50%; position: absolute; left: -58px; top: -60px; box-shadow: 0 0 0 13px rgba(42, 73, 58, .33), 0 0 0 26px rgba(42, 73, 58, .2); pointer-events: none; }
+[dir="rtl"] .solar-note:after { left: auto; right: -58px; }
+.solar-note-icon { color: #ffce29; margin-bottom: 7px; position: relative; z-index: 1; }
+.solar-note strong { font-size: 12px; font-weight: 500; color: #f0f7ff; display: block; position: relative; z-index: 1; }
+.solar-note p { font-size: 10px; color: #91a4bb; margin: 4px 0 9px; position: relative; z-index: 1; line-height: 1.6; }
+.solar-note button { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: #a8fd69; padding: 0; background: none; border: 0; cursor: pointer; position: relative; z-index: 1; font-weight: 500; }
+.solar-note button:hover { color: #c9ff9e; }
+.sidebar-footer-solar { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #91a4bb; padding: 11px 13px 0; border-top: 1px solid rgba(255, 255, 255, .06); }
+.online-dot { width: 6px; height: 6px; border-radius: 50%; background: #49d819; box-shadow: 0 0 0 3px rgba(73, 216, 25, .1); display: inline-block; flex-shrink: 0; }
+@media (min-width: 1000px) { .nav-link { font-size: 13px; min-height: 38px; } }
+@media (min-width: 1450px) { .nav-link { min-height: 41px; } }
+@media (max-height: 920px) and (min-width: 1024px) { .solar-note { display: none; } .nav-group-solar { margin-bottom: 13px; } .nav-link { min-height: 36px; } .brand-solar { padding-top: 18px; padding-bottom: 8px; } .workspace-solar { margin-bottom: 14px; } }
+
+/* ---- Topbar (Solaria) ---- */
+.topbar { height: 73px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; padding: 0 16px; position: sticky; top: 0; z-index: 20; }
+@media (min-width: 1024px) { .topbar { padding: 0 29px; gap: 24px; } }
+.breadcrumb-solar { display: flex; align-items: center; gap: 10px; font-size: 12px; white-space: nowrap; color: var(--text); min-width: 0; }
+.crumb-home { color: var(--muted); display: inline-flex; }
+.crumb-sep { color: var(--muted); opacity: .5; }
+.crumb-current { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.mobile-brand-mark { display: none; }
+@media (max-width: 1023px) { .mobile-brand-mark { display: block; width: 30px; height: 30px; object-fit: contain; background: #060e1c; border-radius: 7px; padding: 3px; flex-shrink: 0; } }
+@media (max-width: 640px) { .crumb-home, .crumb-sep { display: none; } }
+.global-search { display: flex; align-items: center; gap: 9px; margin-inline-start: auto; color: var(--muted); font-size: 12px; border: 1px solid var(--border); background: var(--field); border-radius: 8px; padding: 8px 12px; cursor: pointer; transition: all .15s; width: min(320px, 30vw); }
+@media (max-width: 767px) { .global-search { width: auto; } }
+.global-search:hover { border-color: var(--green); color: var(--green-ink); }
+.global-search kbd { font-family: Arial, sans-serif; font-size: 9px; white-space: nowrap; border: 1px solid var(--border); background: var(--soft); padding: 3px 5px; border-radius: 4px; color: var(--muted); direction: ltr; }
+.top-actions-solar { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (min-width: 1024px) { .top-actions-solar { gap: 12px; } }
+.lang-btn-solar { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); padding: 6px 2px; background: none; border: 0; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.lang-btn-solar:hover { color: var(--green-ink); }
+.top-divider-solar { height: 28px; width: 1px; background: var(--border); flex-shrink: 0; }
+.profile-solar { display: flex; align-items: center; gap: 9px; background: none; border: 0; cursor: pointer; color: var(--text); padding: 0; text-align: start; }
+.avatar-solar { width: 35px; height: 35px; border-radius: 50%; display: grid; place-items: center; background: var(--green-tint); color: var(--green-ink); border: 2px solid var(--soft); font-weight: 600; font-size: 13px; flex-shrink: 0; }
+.profile-name { font-size: 12px; font-weight: 500; display: block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.profile-role { font-size: 10px; color: var(--muted); display: block; line-height: 1.4; }
+.content-solar { padding: 20px 16px 14px; flex: 1; width: 100%; max-width: 1600px; margin: 0 auto; }
+@media (min-width: 640px) { .content-solar { padding: 24px 22px 16px; } }
+@media (min-width: 1024px) { .content-solar { padding: 25px 29px 20px; } }
+/* Small-screen fit: prevent grid blowout (cards in grids may shrink below
+   their content min-width; wide inner content scrolls inside its own box)
+   and guarantee no page-level horizontal scrolling below desktop width. */
+@media (max-width: 1023px) {
+  html, body { overflow-x: clip; }
+  .content-solar .card { min-width: 0; }
+}
+.main-footer-solar { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 12px 16px 18px; color: var(--muted); font-size: 10.5px; max-width: 1600px; width: 100%; margin: 0 auto; }
+@media (min-width: 1024px) { .main-footer-solar { padding: 12px 29px 18px; } }
+.main-footer-solar .secure-note { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---- Page heading (Solaria) ---- */
+.page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px 18px; flex-wrap: wrap; margin-bottom: 20px; }
+.eyebrow { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.page-heading h1 { font-size: clamp(23px, 3vw, 29px); font-weight: 700; letter-spacing: -.3px; line-height: 1.35; color: var(--text); }
+.heading-dot { color: var(--green); }
+.page-heading p { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.7; }
+.heading-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.date-label { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+/* ---- KPI cards (Solaria) ---- */
+.kpi-card { padding: 15px 16px 12px; transition: transform .18s, box-shadow .18s; }
+.kpi-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px rgba(6, 14, 28, .14); }
+.kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.kpi-icon { width: 33px; height: 33px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; }
+.kpi-sun, .kpi-good { background: var(--green-tint); color: var(--green-ink); }
+.kpi-bad { background: var(--danger-bg); color: var(--color-bad); }
+.kpi-warn { background: var(--amber-bg); color: var(--amber-ink); }
+.kpi-ink { background: var(--blue-bg); color: var(--blue-ink); }
+.kpi-value { display: flex; align-items: flex-end; gap: 8px; margin: 5px 0 10px; min-height: 38px; }
+.kpi-value strong { font-size: clamp(20px, 1.7vw, 30px); font-weight: 700; letter-spacing: -.4px; line-height: 1.3; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kpi-spark { margin-inline-start: auto; opacity: .75; flex-shrink: 0; align-self: center; }
+.kpi-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--border-soft); padding-top: 8px; color: var(--muted); font-size: 10.5px; min-height: 28px; }
+.delta-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta-up { background: var(--green-tint); color: var(--green-ink); }
+.delta-down { background: var(--danger-bg); color: var(--color-bad); }
+.period-active { background: var(--green); color: #fff; }
+html[data-theme="dark"] .period-active { color: #082409; }
+.chart-center-value { fill: var(--text); }
+
+/* ---- Modal (Solaria radius 14) ---- */
+.modal-panel { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 80px rgba(6, 14, 28, .35); }
+.modal-footer { background: var(--soft); border-top: 1px solid var(--border); }
+
+/* ---- Search palette (Solaria Ctrl+K) ---- */
+.search-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(3, 8, 20, .55); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 11vh 14px 16px; }
+.search-modal { width: min(640px, 100%); background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 24px 70px rgba(0, 0, 0, .4); overflow: hidden; }
+.search-modal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.search-modal-input input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); font-size: 15px; }
+.search-modal-input kbd { font-family: Arial, sans-serif; font-size: 10px; border: 1px solid var(--border); background: var(--soft); padding: 3px 6px; border-radius: 5px; color: var(--muted); }
+.search-results { max-height: 48vh; overflow-y: auto; padding: 8px; }
+.search-hint { display: block; font-size: 10.5px; color: var(--muted); padding: 6px 10px 4px; }
+.search-result { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 11px; border-radius: 8px; border: 0; background: none; color: var(--text); cursor: pointer; text-align: start; font-size: 13px; }
+.search-result:hover, .search-result.sel { background: var(--green-tint); }
+.search-result .sr-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex-shrink: 0; }
+.search-result small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+/* ---- Help modal (Solaria) ---- */
+.help-hero { text-align: center; padding: 6px 0 18px; color: var(--green-ink); }
+.help-hero h3 { font-size: 17px; font-weight: 700; color: var(--text); margin-top: 8px; }
+.help-hero p { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.7; }
+.help-steps { display: grid; gap: 10px; }
+.help-steps > div { display: flex; gap: 12px; align-items: flex-start; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.help-steps > div > span { width: 24px; height: 24px; border-radius: 50%; background: var(--green-tint); color: var(--green-ink); display: grid; place-items: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.help-steps strong { font-size: 13px; color: var(--text); display: block; }
+.help-steps p { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.7; }
+
+/* ---- Animations & misc ---- */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.anim-up { animation: fadeUp .35s ease backwards; }
+.anim-in { animation: fadeIn .2s ease backwards; }
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+.skeleton { background: linear-gradient(90deg, var(--soft) 25%, var(--soft2) 37%, var(--soft) 63%); background-size: 800px 100%; animation: shimmer 1.3s infinite linear; border-radius: 8px; }
+.bar-grow { transform-origin: bottom; animation: grow .6s ease both; }
+@keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.pattern { background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px); background-size: 18px 18px; }
+.sun-bg { background: radial-gradient(1200px 500px at 85% -10%, rgba(73,216,25,.28), transparent 60%), radial-gradient(900px 500px at 10% 110%, rgba(77,143,255,.14), transparent 55%), linear-gradient(180deg, #07142a, #060e1c 60%, #0b172a); }
+
+/* ---- Dark-mode bridge for legacy hardcoded Tailwind colors ---- */
+html[data-theme="dark"] .bg-white { background: var(--card); }
+html[data-theme="dark"] .bg-slate-50 { background: var(--soft); }
+html[data-theme="dark"] .bg-slate-100 { background: var(--soft2); }
+html[data-theme="dark"] .bg-slate-200 { background: var(--soft2); }
+html[data-theme="dark"] .bg-slate-200\/50 { background: var(--soft); }
+html[data-theme="dark"] .hover\:bg-slate-50:hover { background: var(--soft); }
+html[data-theme="dark"] .hover\:bg-sun-50:hover { background: var(--green-tint); }
+html[data-theme="dark"] .text-slate-600, html[data-theme="dark"] .text-slate-500 { color: var(--muted); }
+html[data-theme="dark"] .text-slate-700, html[data-theme="dark"] .text-slate-800, html[data-theme="dark"] .text-slate-900 { color: var(--text); }
+html[data-theme="dark"] .border-slate-200, html[data-theme="dark"] .border-slate-300 { border-color: var(--border); }
+html[data-theme="dark"] .bg-red-50 { background: var(--danger-bg); }
+html[data-theme="dark"] .text-red-700, html[data-theme="dark"] .text-red-800 { color: var(--color-bad); }
+html[data-theme="dark"] .border-red-200, html[data-theme="dark"] .border-red-300 { border-color: var(--danger-border); }
+html[data-theme="dark"] .bg-emerald-50 { background: var(--green-tint); }
+html[data-theme="dark"] .bg-amber-50 { background: var(--amber-bg); }
+html[data-theme="dark"] .text-amber-600, html[data-theme="dark"] .text-amber-900 { color: var(--amber-ink); }
+html[data-theme="dark"] .border-amber-200 { border-color: var(--amber-border); }
+html[data-theme="dark"] .border-green-200 { border-color: var(--green-border); }
+html[data-theme="dark"] .text-green-800 { color: var(--green-ink); }
+html[data-theme="dark"] .bg-blue-50 { background: var(--blue-bg); }
+html[data-theme="dark"] .text-blue-800 { color: var(--blue-ink); }
+html[data-theme="dark"] .border-blue-200 { border-color: var(--border); }
+html[data-theme="dark"] svg line { stroke: var(--border); }
+html[data-theme="dark"] svg text { fill: var(--muted); }
+html[data-theme="dark"] .chart-center-value { fill: var(--text); }
+
+@media (max-width: 640px) {
+  /* >=16px form text stops iOS Safari focus auto-zoom that breaks modal typing */
+  .inp, input, select, textarea { font-size: 16px; }
+}
+
+@media print {
+  :root, html[data-theme="dark"] {
+    --page: #ffffff; --card: #ffffff; --field: #ffffff; --text: #132435; --muted: #667b8d;
+    --border: #dfe6ec; --border-soft: #e8eef3; --soft: #f4f7fa; --soft2: #e8f1f5;
+    --green: #248a18; --green-dark: #1d7313; --green-tint: #edf9e8; --green-border: #d6eecb; --green-ink: #248a18;
+    --blue-bg: #eaf2ff; --blue-ink: #3578e5; --amber-bg: #fff3df; --amber-ink: #a67b18; --danger-bg: #fff0f4;
+    --color-bad: #b73855; --shadow: none;
+  }
+  aside, header.topbar, .topbar, .no-print, .main-footer-solar { display: none !important; }
+  body, html { background: #fff !important; }
+  .card { box-shadow: none; border-color: #ccc; }
+  main { padding: 0 !important; }
+}

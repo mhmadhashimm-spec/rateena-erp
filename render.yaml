@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: rateena
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -p $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: RATEENA_PRODUCTION
+        value: "1"
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
