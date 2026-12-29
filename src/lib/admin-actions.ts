@@ -121,6 +121,22 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
       const perms = allPerms();
       const grants = (body.grants ?? []).filter((p: string) => perms.includes(p));
       const denies = (body.denies ?? []).filter((p: string) => perms.includes(p));
+      // Home branch (optional) — branch-bound accounts can only sign in there.
+      let branchId: number | null = null;
+      if (body.branchId != null && body.branchId !== "") {
+        branchId = parseInt(String(body.branchId), 10);
+        if (!Number.isFinite(branchId)) throw bad("Invalid branch");
+        const br = await q1("SELECT id, is_active FROM branches WHERE id=$1", [branchId], c);
+        if (!br || !br.isActive) throw bad("Invalid branch");
+      }
+      // Seller price-increase limit % — settable only by the Super Admin;
+      // values from anyone else are silently ignored (keeps the stored value).
+      let pricePct: number | undefined;
+      if (body.priceIncreasePct != null && body.priceIncreasePct !== "") {
+        const v = Number(body.priceIncreasePct);
+        if (!Number.isFinite(v) || v < 0 || v > 100) throw bad("Price increase % must be between 0 and 100");
+        if (user.roleKey === "super_admin") pricePct = v;
+      }
       if (body.id) {
         const old = await q1("SELECT * FROM users WHERE id=$1", [body.id], c);
         if (!old) throw new ApiError(404, "User not found");
@@ -130,8 +146,11 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
           const n = await q1("SELECT COUNT(*)::int AS n FROM users WHERE role_key='super_admin' AND is_active AND id<>$1", [old.id], c);
           if (n.n === 0) throw bad("At least one active Super Admin is required");
         }
-        await c.query("UPDATE users SET email=$1, name=$2, role_key=$3, phone=$4, is_active=$5, grants=$6, denies=$7 WHERE id=$8",
-          [email, name, body.roleKey, body.phone || null, body.isActive !== false, JSON.stringify(grants), JSON.stringify(denies), old.id]);
+        const finalBranch = body.branchId !== undefined ? branchId : (old.branchId ?? null);
+        const finalPct = pricePct !== undefined ? pricePct : Number(old.priceIncreasePct ?? 0);
+        await c.query("UPDATE users SET email=$1, name=$2, role_key=$3, phone=$4, is_active=$5, grants=$6, denies=$7, branch_id=$8, price_increase_pct=$9 WHERE id=$10",
+          [email, name, body.roleKey, body.phone || null, body.isActive !== false, JSON.stringify(grants), JSON.stringify(denies), finalBranch, finalPct, old.id]);
+        if (finalBranch !== (old.branchId ?? null)) await c.query("DELETE FROM sessions WHERE user_id=$1", [old.id]);
         if (body.isActive === false) await c.query("DELETE FROM sessions WHERE user_id=$1", [old.id]);
         if (body.password) {
           if (String(body.password).length < 8) throw bad("Password must be at least 8 characters");
@@ -141,8 +160,8 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
         return { id: old.id };
       }
       if (String(body.password ?? "").length < 8) throw bad("Password must be at least 8 characters");
-      const u = await q1("INSERT INTO users (email, name, password_hash, role_key, phone, grants, denies) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
-        [email, name, hashPassword(String(body.password)), body.roleKey, body.phone || null, JSON.stringify(grants), JSON.stringify(denies)], c);
+      const u = await q1("INSERT INTO users (email, name, password_hash, role_key, phone, grants, denies, branch_id, price_increase_pct) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+        [email, name, hashPassword(String(body.password)), body.roleKey, body.phone || null, JSON.stringify(grants), JSON.stringify(denies), branchId, pricePct ?? 0], c);
       return { id: u.id };
     },
   },

@@ -12,6 +12,9 @@ const SESSION_HOURS = 12;
 export interface SessionUser {
   id: number; name: string; email: string; roleKey: string; roleName: string; roleNameAr: string;
   perms: string[]; preferences: Record<string, any>; mfaEnabled: boolean;
+  branchId: number | null; sessionBranchId: number | null;
+  branchName: string | null; branchNameAr: string | null;
+  priceIncreasePct: number;
 }
 
 export class ApiError extends Error {
@@ -46,8 +49,11 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!token) return null;
   const row = await q1(
     `SELECT u.id, u.name, u.email, u.role_key, u.is_active, u.grants, u.denies, u.preferences, u.mfa_enabled, s.id AS session_id, s.expires_at,
+            u.branch_id, u.price_increase_pct, s.branch_id AS session_branch_id,
+            b.name AS branch_name, b.name_ar AS branch_name_ar,
             r.permissions, r.name AS role_name, r.name_ar AS role_name_ar
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN roles r ON r.key = u.role_key
+       LEFT JOIN branches b ON b.id = COALESCE(s.branch_id, u.branch_id)
       WHERE s.token_hash = $1`, [sha256(token)]);
   if (!row || !row.isActive || new Date(row.expiresAt) < new Date()) return null;
   const base: string[] = row.permissions ?? [];
@@ -58,14 +64,17 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     pool.query("UPDATE sessions SET expires_at = now() + interval '12 hours' WHERE id = $1", [row.sessionId]).catch(() => {});
   }
   return { id: row.id, name: row.name, email: row.email, roleKey: row.roleKey, roleName: row.roleName ?? row.roleKey,
-    roleNameAr: row.roleNameAr ?? row.roleKey, perms, preferences: row.preferences ?? {}, mfaEnabled: !!row.mfaEnabled };
+    roleNameAr: row.roleNameAr ?? row.roleKey, perms, preferences: row.preferences ?? {}, mfaEnabled: !!row.mfaEnabled,
+    branchId: row.branchId ?? null, sessionBranchId: row.sessionBranchId ?? null,
+    branchName: row.branchName ?? null, branchNameAr: row.branchNameAr ?? null,
+    priceIncreasePct: Number(row.priceIncreasePct ?? 0) || 0 };
 });
 
-export async function createSession(userId: number, ip: string, ua: string) {
+export async function createSession(userId: number, ip: string, ua: string, branchId?: number | null) {
   const token = randomToken();
   await pool.query(
-    "INSERT INTO sessions (user_id, token_hash, expires_at, ip, user_agent) VALUES ($1,$2, now() + interval '12 hours', $3, $4)",
-    [userId, sha256(token), ip, ua.slice(0, 250)]);
+    "INSERT INTO sessions (user_id, branch_id, token_hash, expires_at, ip, user_agent) VALUES ($1,$2,$3, now() + interval '12 hours', $4, $5)",
+    [userId, branchId ?? null, sha256(token), ip, ua.slice(0, 250)]);
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
   // Bound accumulated sessions per user (keep the 10 newest) to limit token sprawl.
   await pool.query("DELETE FROM sessions WHERE user_id=$1 AND id NOT IN (SELECT id FROM sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10)", [userId]);

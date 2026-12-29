@@ -5,6 +5,7 @@ import { ApiError, audit } from "@/lib/auth";
 import { encrypt, decrypt } from "@/lib/security";
 import { HOOKS } from "@/lib/hooks";
 import { pool } from "@/db";
+import { scopedBranchId, stampBranch, assertCanSeeBranch, branchById, type BranchUser } from "@/lib/branch";
 
 const col = (k: string) => toSnake(k);
 const qi = (c: string) => `"${c}"`;
@@ -120,7 +121,16 @@ async function resolveRefs(r: R, rows: any[], c: Db = pool as unknown as Db) {
   return refs;
 }
 
-export async function listRows(r: R, sp: URLSearchParams) {
+function branchWhere(r: R, user: BranchUser | null | undefined, add: (v: unknown) => string): string | null {
+  const sb = user ? scopedBranchId(user) : null;
+  if (sb == null) return null;
+  if (r.branch === "strict") return `t.branch_id = ${add(sb)}`;
+  if (r.branch === "shared") return `(t.branch_id IS NULL OR t.branch_id = ${add(sb)})`;
+  if (r.key === "stock_movements") return `t.warehouse_id IN (SELECT id FROM warehouses WHERE branch_id IS NULL OR branch_id = ${add(sb)})`;
+  return null;
+}
+
+export async function listRows(r: R, sp: URLSearchParams, user?: BranchUser | null) {
   const params: unknown[] = [];
   const where: string[] = [];
   const add = (v: unknown) => { params.push(v); return `$${params.length}`; };
@@ -147,6 +157,8 @@ export async function listRows(r: R, sp: URLSearchParams) {
   const dir = sp.get("dir") === "asc" ? "ASC" : sp.get("dir") === "desc" ? "DESC" : (r.sort && r.sort.includes("date") ? "ASC" : "DESC");
   const pageSize = Math.min(Math.max(parseInt(sp.get("pageSize") ?? "25", 10) || 25, 1), 5000);
   const page = Math.max(parseInt(sp.get("page") ?? "1", 10) || 1, 1);
+  const bw = branchWhere(r, user, add);
+  if (bw) where.push(bw);
   const w = where.length ? "WHERE " + where.join(" AND ") : "";
   const total = await q1(`SELECT COUNT(*) AS n FROM ${r.table} t ${w}`, params);
   const rows = await q(
@@ -154,30 +166,45 @@ export async function listRows(r: R, sp: URLSearchParams) {
   return { rows, total: num(total.n), page, pageSize, refs: await resolveRefs(r, rows) };
 }
 
-export async function optionRows(r: R, qs: string, ids: number[] | null) {
+export async function optionRows(r: R, qs: string, ids: number[] | null, user?: BranchUser | null) {
   const params: unknown[] = [];
   const where: string[] = [];
+  const add = (v: unknown) => { params.push(v); return `$${params.length}`; };
   if (ids?.length) { params.push(ids); where.push(`t.id = ANY($1)`); }
   else if (qs) { params.push(`%${qs}%`); where.push("(" + [...new Set([...r.search, ...r.label])].map((c) => `t.${qi(c)}::text ILIKE $1`).join(" OR ") + ")"); }
   if (r.table === "users") where.push("t.is_active");
+  const bw = branchWhere(r, user, add);
+  if (bw) where.push(bw);
   const w = where.length ? "WHERE " + where.join(" AND ") : "";
   return q(`SELECT t.id, ${labelExpr(r)} AS label FROM ${r.table} t ${w} ORDER BY label LIMIT 50`, params);
 }
 
-export async function getRow(r: R, id: number, c: Db = pool as unknown as Db) {
+export async function getRow(r: R, id: number, c: Db = pool as unknown as Db, user?: BranchUser | null) {
   const row = await q1(`SELECT ${selectCols(r, true)} FROM ${r.table} t WHERE t.id=$1`, [id], c);
   if (!row) throw new ApiError(404, "Record not found");
+  if (user && r.branch) assertCanSeeBranch(user, row.branchId, r.branch);
   decryptRow(r, row);
   return { row, refs: await resolveRefs(r, [row], c) };
 }
 
 const summary = (r: R, row: any) => `${r.singular[0]} #${row.number ?? row.code ?? row.id}`;
 
-export async function createRow(r: R, data: any, user: { id: number; name: string }, ip?: string) {
+async function validateBranchValue(c: Db, branchId: unknown) {
+  if (branchId == null || branchId === "") return null;
+  const b = await branchById(c, Number(branchId));
+  if (!b || !b.isActive) throw bad("Invalid branch");
+  return b.id as number;
+}
+
+export async function createRow(r: R, data: any, user: BranchUser, ip?: string) {
   if (r.allow?.create === false) throw new ApiError(405, "Creation is not allowed for this resource");
   return tx(async (c) => {
     const clean = sanitize(r, data, "create", user.id);
     if (r.number) clean[col(r.number.field)] = await nextNumber(c, r.number.prefix);
+    if (r.branch) {
+      clean.branch_id = stampBranch(user, clean.branch_id ?? null);
+      if (clean.branch_id != null) clean.branch_id = await validateBranchValue(c, clean.branch_id);
+    }
     const hook = HOOKS[r.key];
     if (hook?.before) await hook.before(clean, { mode: "create", user, c });
     const keys = Object.keys(clean);
@@ -191,14 +218,19 @@ export async function createRow(r: R, data: any, user: { id: number; name: strin
   });
 }
 
-export async function updateRow(r: R, id: number, data: any, user: { id: number; name: string }, ip?: string) {
+export async function updateRow(r: R, id: number, data: any, user: BranchUser, ip?: string) {
   if (r.allow?.update === false) throw new ApiError(405, "Editing is not allowed for this resource");
   return tx(async (c) => {
     const old = (await getRow(r, id, c)).row;
+    if (r.branch) assertCanSeeBranch(user, old.branchId, r.branch);
     const hook = HOOKS[r.key];
     const lockMsg = hook?.lock?.(old, "update");
     if (lockMsg) throw new ApiError(409, lockMsg, "locked");
     const clean = sanitize(r, data, "update", user.id);
+    if (r.branch && clean.branch_id !== undefined) {
+      clean.branch_id = stampBranch(user, clean.branch_id);
+      if (clean.branch_id != null) clean.branch_id = await validateBranchValue(c, clean.branch_id);
+    }
     if (hook?.before) await hook.before(clean, { mode: "update", user, old, c });
     const keys = Object.keys(clean);
     if (!keys.length) return old;
@@ -215,10 +247,11 @@ export async function updateRow(r: R, id: number, data: any, user: { id: number;
   });
 }
 
-export async function deleteRow(r: R, id: number, user: { id: number; name: string }, ip?: string) {
+export async function deleteRow(r: R, id: number, user: BranchUser, ip?: string) {
   if (r.allow?.delete === false) throw new ApiError(405, "Deletion is not allowed for this resource");
   return tx(async (c) => {
     const old = (await getRow(r, id, c)).row;
+    if (r.branch) assertCanSeeBranch(user, old.branchId, r.branch);
     const hook = HOOKS[r.key];
     const lockMsg = hook?.lock?.(old, "delete");
     if (lockMsg) throw new ApiError(409, lockMsg, "locked");

@@ -4,6 +4,7 @@ import { q1 } from "@/lib/sql";
 import { pool } from "@/db";
 import { verifyPassword, rateLimit, randomToken, sha256 } from "@/lib/security";
 import { isProductionMode } from "@/lib/production";
+import { resolveLoginBranch } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +27,18 @@ export const POST = route(async ({ body, ip, req }) => {
     throw new ApiError(401, "Invalid email or password", "invalid_credentials");
   }
   await pool.query("UPDATE users SET failed_attempts=0, locked_until=NULL, last_login_at=now() WHERE id=$1", [u.id]);
+  // Branch chosen before sign-in (validated server-side; branch-bound accounts
+  // cannot sign in to a different branch). Falls back to the user's home branch.
+  const branchId = await resolveLoginBranch(pool as any, u, body?.branchId);
   if (u.mfaEnabled) {
     // Password accepted: require the second factor before issuing a session.
     const mfaToken = randomToken();
     await pool.query("DELETE FROM mfa_challenges WHERE user_id=$1", [u.id]);
-    await pool.query("INSERT INTO mfa_challenges (token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '5 minutes')", [sha256(mfaToken), u.id]);
+    await pool.query("INSERT INTO mfa_challenges (token_hash, user_id, branch_id, expires_at) VALUES ($1,$2,$3, now() + interval '5 minutes')", [sha256(mfaToken), u.id, branchId]);
     await log(u.id, true, "mfa_challenge");
     return { ok: true, mfaRequired: true, mfaToken };
   }
-  const token = await createSession(u.id, ip, ua);
+  const token = await createSession(u.id, ip, ua, branchId);
   await log(u.id, true, "ok");
   // Debug aid: shows how the preview proxy forwards scheme/host (helps diagnose cookie issues)
   console.log(JSON.stringify({ at: "login", proto: req.headers.get("x-forwarded-proto"), fhost: req.headers.get("x-forwarded-host"), host: req.headers.get("host"), fetchSite: req.headers.get("sec-fetch-site") }));

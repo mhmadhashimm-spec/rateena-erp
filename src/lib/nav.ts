@@ -20,6 +20,7 @@ export const NAV: NavGroup[] = [
     { href: "/r/quotes", title: ["Quotations", "عروض الأسعار"], perm: "sales.read", icon: "FileText" },
     { href: "/r/sales_orders", title: ["Sales orders", "طلبات البيع"], perm: "sales.read", icon: "ShoppingBag" },
     { href: "/r/invoices", title: ["Invoices", "الفواتير"], perm: "sales.read", icon: "Receipt" },
+    { href: "/quick-sale", title: ["Quick cash sale", "بيع سريع نقدي"], perm: "sales.create", icon: "Banknote" },
     { href: "/r/contracts", title: ["Contracts", "العقود"], perm: "sales.read", icon: "ScrollText" },
     { href: "/r/commissions", title: ["Commissions", "العمولات"], perm: "sales.read", icon: "BadgePercent" },
   ] },
@@ -77,6 +78,7 @@ export const NAV: NavGroup[] = [
   ] },
   { key: "admin", title: ["Administration", "الإدارة"], items: [
     { href: "/admin/users", title: ["Users & permissions", "المستخدمون والصلاحيات"], perm: "admin.read", icon: "ShieldCheck" },
+    { href: "/r/branches", title: ["Branches", "الفروع"], perm: "admin.read", icon: "MapPin" },
     { href: "/admin/roles", title: ["Roles", "الأدوار"], perm: "admin.read", icon: "Shield" },
     { href: "/admin/workflows", title: ["Approval workflows", "مسارات الموافقات"], perm: "admin.read", icon: "Workflow" },
     { href: "/admin/settings", title: ["Settings", "الإعدادات"], perm: "admin.read", icon: "Settings" },

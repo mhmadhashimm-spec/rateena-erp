@@ -11,7 +11,7 @@ export const GET = route(async ({ req, params, user, ip }) => {
   const sp = req.nextUrl.searchParams;
   if (sp.get("export") && !can(user, resPerm(r, "export"))) throw new ApiError(403, "No export permission", "forbidden");
   if (sp.get("export")) await audit(user, "export", r.key, null, `Exported ${r.title[0]}`, undefined, undefined, ip);
-  return listRows(r, sp);
+  return listRows(r, sp, user);
 }, { perm: (c) => resPerm(getRes(c.params.resource), "read") });
 
 export const POST = route(async ({ params, body, user, ip }) => {

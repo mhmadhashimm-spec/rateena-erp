@@ -3,6 +3,7 @@ import { q1 } from "@/lib/sql";
 import { pool } from "@/db";
 import { verifyPassword, rateLimit, randomToken, sha256 } from "@/lib/security";
 import { COOKIE } from "@/lib/auth";
+import { resolveLoginBranch } from "@/lib/branch";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,12 @@ export async function POST(req: NextRequest) {
 
   let email = "";
   let password = "";
+  let branchRaw: string | null = null;
   try {
     const fd = await req.formData();
     email = String(fd.get("email") ?? "").trim().toLowerCase();
     password = String(fd.get("password") ?? "");
+    branchRaw = fd.get("branchId") ? String(fd.get("branchId")) : null;
   } catch {
     return fail("invalid_credentials");
   }
@@ -76,10 +79,18 @@ export async function POST(req: NextRequest) {
   await pool.query("UPDATE users SET failed_attempts=0, locked_until=NULL, last_login_at=now() WHERE id=$1", [u.id]);
   // MFA accounts must complete the second factor via the JS login flow.
   if (u.mfaEnabled) { await log(u.id, true, "mfa_challenge"); return fail("mfa_required"); }
+  // Branch chosen on the sign-in screen (validated server-side).
+  let branchId: number | null = null;
+  try {
+    branchId = await resolveLoginBranch(pool as any, u, branchRaw);
+  } catch {
+    await log(u.id, false, "branch_mismatch");
+    return fail("branch_mismatch");
+  }
   const token = randomToken();
   await pool.query(
-    "INSERT INTO sessions (user_id, token_hash, expires_at, ip, user_agent) VALUES ($1,$2, now() + interval '12 hours', $3, $4)",
-    [u.id, sha256(token), ip, ua],
+    "INSERT INTO sessions (user_id, branch_id, token_hash, expires_at, ip, user_agent) VALUES ($1,$2,$3, now() + interval '12 hours', $4, $5)",
+    [u.id, branchId, sha256(token), ip, ua],
   );
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
   await log(u.id, true, "ok");

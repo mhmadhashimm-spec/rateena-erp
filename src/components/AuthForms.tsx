@@ -64,12 +64,27 @@ export function LoginForm({ error }: { error?: string } = {}) {
   );
 }
 
-function LoginFormInner({ error }: { error?: string }) {
-  const { t } = useApp();
+function LoginFormInner({ error }: { error?: string } = {}) {
+  const { t, l } = useApp();
   const { run, busy } = useRun();
   const [v, setV] = useState({ email: "", password: "" });
   const [mfaToken, setMfaToken] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [branches, setBranches] = useState<any[]>([]);
+  const [branchId, setBranchId] = useState<number | null>(null);
+
+  // Branch picker (chosen before credentials; last choice is remembered).
+  useEffect(() => {
+    call("/api/auth/branches").then((d: any) => setBranches(d?.branches ?? [])).catch(() => {});
+    try {
+      const saved = parseInt(localStorage.getItem("rateena.branchId") ?? "", 10);
+      if (Number.isFinite(saved) && saved > 0) setBranchId(saved);
+    } catch {}
+  }, []);
+  const pickBranch = (id: number) => {
+    setBranchId(id);
+    try { localStorage.setItem("rateena.branchId", String(id)); } catch {}
+  };
 
   const errMsg = error === "invalid_credentials"
     ? t("Invalid email or password. Please check your credentials and try again.", "البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقق من بياناتك وحاول مرة أخرى.")
@@ -81,6 +96,8 @@ function LoginFormInner({ error }: { error?: string }) {
     ? t("This account requires two-factor authentication. Please sign in with the interactive form.", "هذا الحساب يتطلب التحقق بخطوتين. سجل الدخول من النموذج التفاعلي.")
     : error === "rate_limited"
     ? t("Too many attempts. Please wait a few minutes and try again.", "محاولات كثيرة جداً. انتظر بضع دقائق ثم حاول مرة أخرى.")
+    : error === "branch_mismatch"
+    ? t("This account belongs to a different branch. Please choose your own branch and try again.", "هذا الحساب تابع لفرع آخر. اختر فرعك الصحيح ثم حاول مرة أخرى.")
     : error
     ? t("Sign-in failed. Please try again.", "تعذّر تسجيل الدخول. حاول مرة أخرى.")
     : null;
@@ -97,10 +114,26 @@ function LoginFormInner({ error }: { error?: string }) {
           <button type="button" className="btn w-full" onClick={() => { setMfaToken(""); setMfaCode(""); }}>{t("Back to sign-in", "رجوع لتسجيل الدخول")}</button>
         </form>
       ) : (
-      <form className="space-y-4" method="post" action="/api/auth/login-form" onSubmit={async (e) => { e.preventDefault(); const res = await run(() => call("/api/auth/login", "POST", v)); if (res) { if (res.mfaRequired) { setMfaToken(res.mfaToken); return; } if (res.token) setSessionToken(res.token); window.location.href = "/dashboard" + (res.token ? `?sidt=${encodeURIComponent(res.token)}` : ""); } }}>
+      <form className="space-y-4" method="post" action="/api/auth/login-form" onSubmit={async (e) => { e.preventDefault(); const res = await run(() => call("/api/auth/login", "POST", { ...v, branchId: branchId ?? undefined })); if (res) { if (res.mfaRequired) { setMfaToken(res.mfaToken); return; } if (res.token) setSessionToken(res.token); window.location.href = "/dashboard" + (res.token ? `?sidt=${encodeURIComponent(res.token)}` : ""); } }}>
+        {branches.length > 0 && (
+          <div>
+            <div className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Icon name="MapPin" size={14} />{t("Choose your branch first", "اختر فرعك أولاً")}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {branches.map((b: any) => (
+                <button key={b.id} type="button" onClick={() => pickBranch(b.id)} aria-pressed={branchId === b.id}
+                  className={`flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-start text-[13px] transition ${branchId === b.id ? "border-sun-500 bg-sun-50 font-bold" : "border-line hover:border-sun-300"}`}>
+                  <Icon name="MapPin" size={15} className="shrink-0" />
+                  <span className="leading-tight">{l([b.name, b.nameAr])}{b.isHq && <span className="block text-[11px] font-normal text-muted">{t("All branches", "كل الفروع")}</span>}</span>
+                </button>
+              ))}
+            </div>
+            <input type="hidden" name="branchId" value={branchId ?? ""} />
+          </div>
+        )}
         <Field label={t("Email", "البريد الإلكتروني")}><input className="inp" name="email" type="email" dir="ltr" autoComplete="username" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
         <Field label={t("Password", "كلمة المرور")}><input className="inp" name="password" type="password" dir="ltr" autoComplete="current-password" required value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} /></Field>
-        <button type="submit" className="btn btn-primary w-full !min-h-[42px]" disabled={busy}>{busy ? <span className="spinner" /> : <><Icon name="LogIn" size={17} />{t("Sign in", "دخول")}</>}</button>
+        <button type="submit" className="btn btn-primary w-full !min-h-[42px]" disabled={busy || (branches.length > 0 && branchId == null)}>{busy ? <span className="spinner" /> : <><Icon name="LogIn" size={17} />{t("Sign in", "دخول")}</>}</button>
+        {branches.length > 0 && branchId == null && <p className="text-xs text-muted text-center">{t("Choose your branch above, then sign in.", "اختر فرعك أعلاه ثم سجّل الدخول.")}</p>}
       </form>
       )}
     </Shell>

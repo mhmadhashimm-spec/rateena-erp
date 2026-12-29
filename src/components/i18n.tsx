@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { wl, type Lang, type L2 } from "@/lib/i18n";
 import { getSessionToken } from "@/lib/session-token";
 
-export interface AppUser { id: number; name: string; email: string; roleKey: string; roleName: string; roleNameAr: string; perms: string[]; mfaEnabled?: boolean }
+export interface AppUser { id: number; name: string; email: string; roleKey: string; roleName: string; roleNameAr: string; perms: string[]; mfaEnabled?: boolean; branchId?: number | null; sessionBranchId?: number | null; branchName?: string | null; branchNameAr?: string | null; priceIncreasePct?: number }
 interface Ctx {
   lang: Lang; dir: "rtl" | "ltr"; user: AppUser | null; currency: string; company: string;
   trading: string; companyPhone: string; companyEmail: string; companyWebsite: string;

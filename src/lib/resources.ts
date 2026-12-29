@@ -10,6 +10,7 @@ export interface R {
   sort?: string; number?: { field: string; prefix: string };
   allow?: { create?: boolean; update?: boolean; delete?: boolean };
   detail?: "salesdoc" | "purchasedoc" | "project" | "visit" | "generic" | "none";
+  branch?: "strict" | "shared";
   related?: { resource: string; fk: string; title: L2 }[];
   docs?: boolean; hiddenNav?: boolean; perm?: string; noTs?: boolean;
 }
@@ -26,6 +27,7 @@ const taxRate = nm("taxRate", "Tax rate % (blank = default)", "نسبة الضر
 
 const salesDocFields = (statuses: string[], dateKey: string, dateEn: string, dateAr: string): F[] => [
   R_("customers", "customerId", "Customer", "العميل", { req: true, list: true }),
+  R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
   R_("projects", "projectId", "Project", "المشروع"),
   S("status", "Status", "الحالة", statuses, { def: "draft", list: true, filter: true, ro: true }),
   dt(dateKey, dateEn, dateAr, { req: true, def: "today", list: true }),
@@ -41,7 +43,7 @@ export const RESOURCES: R[] = [
   /* ============ CRM ============ */
   {
     key: "customers", table: "customers", module: "crm", title: ["Customers", "العملاء"], singular: ["Customer", "عميل"],
-    label: ["code", "name"], search: ["code", "name", "phone", "email", "city"], number: { field: "code", prefix: "CUS" }, detail: "generic", docs: true,
+    label: ["code", "name"], search: ["code", "name", "phone", "email", "city"], number: { field: "code", prefix: "CUS" }, detail: "generic", docs: true, branch: "shared",
     fields: [
       txt("code", "Code", "الرمز", { ro: true, list: true, hide: true }),
       txt("name", "Name", "الاسم", { req: true, list: true }),
@@ -49,6 +51,7 @@ export const RESOURCES: R[] = [
       txt("contactPerson", "Contact person", "الشخص المسؤول"),
       tel("phone", "Phone", "الهاتف", { list: true }), eml("email", "Email", "البريد الإلكتروني", { list: true }),
       txt("city", "City", "المدينة", { list: true }), txt("country", "Country", "الدولة"),
+      R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
       txt("address", "Address", "العنوان", { wide: true }), txt("taxNumber", "Tax number", "الرقم الضريبي"),
       S("source", "Source", "المصدر", ["website", "referral", "exhibition", "social", "walk_in", "other"]),
       userRef("assignedTo", "Account owner", "المسؤول عن العميل", { auto: "user" }),
@@ -110,7 +113,7 @@ export const RESOURCES: R[] = [
   /* ============ SALES ============ */
   {
     key: "quotes", table: "quotes", module: "sales", title: ["Quotations", "عروض الأسعار"], singular: ["Quotation", "عرض سعر"],
-    label: ["number"], search: ["number"], number: { field: "number", prefix: "QT" }, detail: "salesdoc", docs: true, perm: "sales",
+    label: ["number"], search: ["number"], number: { field: "number", prefix: "QT" }, detail: "salesdoc", docs: true, perm: "sales", branch: "strict",
     fields: [
       txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
       ...salesDocFields(["draft", "pending_approval", "approved", "sent", "accepted", "rejected", "expired", "converted"], "issueDate", "Issue date", "تاريخ الإصدار"),
@@ -120,7 +123,7 @@ export const RESOURCES: R[] = [
   },
   {
     key: "sales_orders", table: "sales_orders", module: "sales", title: ["Sales orders", "طلبات البيع"], singular: ["Sales order", "طلب بيع"],
-    label: ["number"], search: ["number"], number: { field: "number", prefix: "SO" }, detail: "salesdoc", docs: true,
+    label: ["number"], search: ["number"], number: { field: "number", prefix: "SO" }, detail: "salesdoc", docs: true, branch: "strict",
     fields: [
       txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
       ...salesDocFields(["draft", "confirmed", "in_progress", "completed", "cancelled"], "orderDate", "Order date", "تاريخ الطلب"),
@@ -129,18 +132,19 @@ export const RESOURCES: R[] = [
   },
   {
     key: "invoices", table: "invoices", module: "sales", title: ["Invoices", "الفواتير"], singular: ["Invoice", "فاتورة"],
-    label: ["number"], search: ["number"], number: { field: "number", prefix: "INV" }, detail: "salesdoc", docs: true,
+    label: ["number"], search: ["number"], number: { field: "number", prefix: "INV" }, detail: "salesdoc", docs: true, branch: "strict",
     fields: [
       txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
       ...salesDocFields(["draft", "issued", "partial", "paid", "void"], "issueDate", "Issue date", "تاريخ الإصدار"),
       dt("dueDate", "Due date", "تاريخ الاستحقاق", { list: true }), mon("paidAmount", "Paid", "المدفوع", { ro: true, hide: true, list: true }),
+      txt("walkinName", "Walk-in customer name (warranty)", "اسم عميل البيع السريع (للضمان)"), tel("walkinPhone", "Walk-in phone", "هاتف عميل البيع السريع"),
       R_("sales_orders", "orderId", "From order", "من طلب البيع", { ro: true }),
     ],
     related: [{ resource: "payments", fk: "invoiceId", title: ["Payments", "المدفوعات"] }],
   },
   {
     key: "proforma_invoices", table: "proforma_invoices", module: "sales", title: ["Proforma invoices", "الفواتير المبدئية"], singular: ["Proforma invoice", "فاتورة مبدئية"],
-    label: ["number"], search: ["number"], number: { field: "number", prefix: "PF" }, detail: "salesdoc", docs: true,
+    label: ["number"], search: ["number"], number: { field: "number", prefix: "PF" }, detail: "salesdoc", docs: true, branch: "strict",
     fields: [
       txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
       ...salesDocFields(["draft", "issued", "void"], "issueDate", "Issue date", "تاريخ الإصدار"),
@@ -248,9 +252,14 @@ export const RESOURCES: R[] = [
       { resource: "serial_numbers", fk: "productId", title: ["Serial numbers", "الأرقام التسلسلية"] },
     ],
   },
-  { key: "warehouses", table: "warehouses", module: "inventory", title: ["Warehouses", "المستودعات"], singular: ["Warehouse", "مستودع"], label: ["code", "name"], search: ["code", "name"], detail: "none",
+  { key: "warehouses", table: "warehouses", module: "inventory", title: ["Warehouses", "المستودعات"], singular: ["Warehouse", "مستودع"], label: ["code", "name"], search: ["code", "name"], detail: "none", branch: "shared",
     fields: [txt("code", "Code", "الرمز", { req: true, list: true }), txt("name", "Name", "الاسم", { req: true, list: true }), txt("location", "Location", "الموقع", { list: true }),
+      R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
       userRef("managerId", "Manager", "أمين المستودع", { list: true }), bool("isActive", "Active", "نشط", { def: true, list: true })] },
+  { key: "branches", table: "branches", module: "admin", title: ["Branches", "الفروع"], singular: ["Branch", "فرع"], label: ["code", "name"], search: ["code", "name", "name_ar"], detail: "none", hiddenNav: true,
+    fields: [txt("code", "Code", "الرمز", { req: true, list: true }), txt("name", "Name (EN)", "الاسم (إنجليزي)", { req: true, list: true }), txt("nameAr", "Name (AR)", "الاسم (عربي)", { req: true, list: true }),
+      bool("isHq", "Head office (all branches)", "الإدارة العامة (كل الفروع)", { def: false, list: true }), bool("isActive", "Active", "نشط", { def: true, list: true }),
+      nm("sortOrder", "Sort order", "الترتيب", { def: 0, list: true })] },
   { key: "stock_movements", table: "stock_movements", module: "inventory", title: ["Stock movements", "حركات المخزون"], singular: ["Movement", "حركة"], label: ["id"], search: ["note"], detail: "none",
     allow: { create: false, update: false, delete: false },
     fields: [R_("products", "productId", "Product", "المنتج", { list: true }), R_("warehouses", "warehouseId", "Warehouse", "المستودع", { list: true }),

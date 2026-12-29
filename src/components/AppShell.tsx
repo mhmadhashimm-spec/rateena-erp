@@ -368,6 +368,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="crumb-sep">/</span>
               <span className="crumb-current">{crumbTitle}</span>
             </div>
+            {(user?.branchNameAr || user?.branchName) && (
+              <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-sun-50 border border-sun-200 px-2.5 py-1 text-[12px] font-semibold text-sun-700 whitespace-nowrap" title={t("Your branch", "فرعك")}>
+                <Icon name="MapPin" size={13} />{lang === "ar" ? (user.branchNameAr ?? user.branchName) : (user.branchName ?? user.branchNameAr)}
+              </span>
+            )}
             <button type="button" className="global-search" onClick={() => setSearchOpen(true)} title={t("Search (Ctrl+K)", "بحث (Ctrl+K)")}>
               <Icon name="Search" size={17} className="shrink-0" />
               <span className="hidden md:inline whitespace-nowrap overflow-hidden text-ellipsis">{t("Search customers, projects, invoices...", "ابحث عن عميل، مشروع، فاتورة...")}</span>
@@ -390,7 +395,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
                 {menu && (
                   <div className="absolute end-0 mt-2 w-60 card shadow-2xl z-40 anim-in py-1">
-                    <div className="px-4 py-2.5 border-b border-line"><div className="font-semibold truncate text-[13px]">{user?.name}</div><div className="text-xs text-muted truncate" dir="ltr">{user?.email}</div></div>
+                    <div className="px-4 py-2.5 border-b border-line"><div className="font-semibold truncate text-[13px]">{user?.name}</div><div className="text-xs text-muted truncate" dir="ltr">{user?.email}</div>
+                      {(user?.branchNameAr || user?.branchName) && <div className="text-xs text-muted truncate mt-0.5">{t("Branch", "الفرع")}: <b className="text-txt">{lang === "ar" ? (user.branchNameAr ?? user.branchName) : (user.branchName ?? user.branchNameAr)}</b></div>}
+                      {!user?.perms?.includes("*") && <div className="text-xs text-muted truncate mt-0.5">{t("Max sale price increase", "أقصى زيادة في سعر البيع")}: <b className="text-txt">{user?.priceIncreasePct ?? 0}%</b></div>}
+                    </div>
                     <button type="button" className="w-full flex items-center gap-2.5 text-start px-4 py-2.5 text-[13px] hover:bg-soft" onClick={() => { setMenu(false); setPw(true); }}><Icon name="Lock" size={16} className="text-muted shrink-0" />{t("Change password", "تغيير كلمة المرور")}</button>
                     <button type="button" className="w-full flex items-center gap-2.5 text-start px-4 py-2.5 text-[13px] hover:bg-soft text-bad" onClick={logout}><Icon name="LogOut" size={16} className="shrink-0" />{t("Sign out", "تسجيل الخروج")}</button>
                   </div>

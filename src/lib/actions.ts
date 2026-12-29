@@ -5,8 +5,9 @@ import { bad, issueMaterial, moveStock, nextNumber, postEntry, recalcPurchase, r
 import { submitForApproval, decide, APPROVABLE } from "@/lib/workflow";
 import { generateDueMaintenance, runAutomation } from "@/lib/automation";
 import { ADMIN_ACTIONS } from "@/lib/admin-actions";
+import { assertCanSeeBranch, assertPriceBand, assertWarehouseAccess, priceUnlimited, scopedBranchId, stampBranch, walkinCustomer, type BranchUser } from "@/lib/branch";
 
-export interface AX { c: PoolClient; user: { id: number; name: string; roleKey: string }; body: any; ip: string }
+export interface AX { c: PoolClient; user: { id: number; name: string; roleKey: string; perms?: string[]; branchId?: number | null; sessionBranchId?: number | null; priceIncreasePct?: number | null }; body: any; ip: string }
 export interface ActionDef { perm?: string | null | ((b: any) => string); notx?: boolean; run: (x: AX) => Promise<any> }
 
 const int = (v: any, label = "id") => {
@@ -83,8 +84,8 @@ async function insertLines(c: PoolClient, kind: "sales" | "purchase", docType: s
     if (price < 0 || disc < 0 || disc > 100) throw bad("Invalid price or discount");
     const total = r2(qty * price * (1 - disc / 100));
     if (kind === "sales")
-      await c.query("INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-        [docType, docId, l.productId || null, String(l.description).trim(), qty, price, disc, total, i++]);
+      await c.query("INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [docType, docId, l.productId || null, String(l.description).trim(), qty, price, l.listPrice != null ? num(l.listPrice) : null, disc, total, i++]);
     else
       await c.query("INSERT INTO purchase_lines (doc_type, doc_id, product_id, description, quantity, unit_price, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
         [docType, docId, l.productId || null, String(l.description).trim(), qty, price, total, i++]);
@@ -98,19 +99,57 @@ async function receiveSerials(c: PoolClient, productId: number, warehouseId: num
   void warrantyMonths;
 }
 
+/** Posts the sales journal + commission for a draft invoice and marks it issued. Shared by invoice.issue and sale.quickCash. */
+async function issueInvoiceCore(c: PoolClient, user: { id: number }, inv: any) {
+  const total = num(inv.total), tax = num(inv.taxAmount);
+  const je = await postEntry(c, {
+    date: inv.issueDate, description: `Sales invoice ${inv.number}`, sourceType: "invoice", sourceId: inv.id, userId: user.id,
+    lines: [
+      { account: "ar", debit: total, projectId: inv.projectId },
+      { account: "sales", credit: r2(total - tax), projectId: inv.projectId },
+      { account: "vat_out", credit: tax },
+    ],
+  });
+  await c.query("UPDATE invoices SET status='issued', journal_entry_id=$1 WHERE id=$2", [je, inv.id]);
+  const rate = num(await getSetting("commission_rate", 0));
+  if (inv.salesRepId && rate > 0) {
+    const base = r2(total - tax);
+    await c.query(
+      `INSERT INTO commissions (user_id, invoice_id, base_amount, rate, amount) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (invoice_id) DO NOTHING`,
+      [inv.salesRepId, inv.id, base, rate, r2((base * rate) / 100)]);
+  }
+  if (inv.orderId) await c.query("UPDATE sales_orders SET status='in_progress' WHERE id=$1 AND status='confirmed'", [inv.orderId]);
+  return je;
+}
+
 export const ACTIONS: Record<string, ActionDef> = {
   /* ---------- documents / lines ---------- */
   "doc.saveLines": {
     perm: (b) => (b.kind === "sales" ? "sales.update" : "procurement.update"),
-    run: async ({ c, body }) => {
+    run: async ({ c, user, body }) => {
       const { kind, docType, lines, header } = body;
       const docId = int(body.docId);
       if (!Array.isArray(lines)) throw bad("Lines are required");
       const t = kind === "sales" ? salesTable(docType) : purTable(docType);
-      const h = await q1(`SELECT status FROM ${t} WHERE id=$1 FOR UPDATE`, [docId], c);
+      const h = await q1(`SELECT * FROM ${t} WHERE id=$1 FOR UPDATE`, [docId], c);
       if (!h) throw new ApiError(404, "Document not found");
       const editable = kind === "sales" || docType !== "quote" ? h.status === "draft" : h.status !== "selected";
       if (!editable) throw new ApiError(409, "Document is locked and cannot be modified", "locked");
+      if (kind === "sales") {
+        const bu = user as BranchUser;
+        assertCanSeeBranch(bu, h.branchId, "strict");
+        // Price-band enforcement (floor = list price; cap = list + seller's %).
+        // Unlimited users (admin/owner) skip it; free lines are admin-only.
+        const { floorsTotal } = await assertPriceBand(c as any, bu, lines);
+        const headerDisc = Math.max(0, num(header?.discountAmount));
+        const sub = lines.reduce((s: number, l: any) => s + r2(num(l.quantity) * num(l.unitPrice) * (1 - num(l.discountPct) / 100)), 0);
+        if (!priceUnlimited(bu) && sub - headerDisc < floorsTotal - 0.005)
+          throw bad(`Overall discount pushes the total below the list-price floor (${r2(floorsTotal)}). Sellers cannot sell below the list price.`);
+        if (h.branchId == null) {
+          const sb = scopedBranchId(bu);
+          if (sb != null) await c.query(`UPDATE ${t} SET branch_id=$1 WHERE id=$2`, [sb, docId]);
+        }
+      }
       if (kind === "sales" && header) await c.query(`UPDATE ${t} SET discount_amount=$1, tax_rate=$2 WHERE id=$3`, [Math.max(0, num(header.discountAmount)), Math.max(0, num(header.taxRate)), docId]);
       if (kind === "purchase" && docType === "order" && header) await c.query("UPDATE purchase_orders SET tax_rate=$1 WHERE id=$2", [Math.max(0, num(header.taxRate)), docId]);
       await c.query(`DELETE FROM ${kind === "sales" ? "sales_lines" : "purchase_lines"} WHERE doc_type=$1 AND doc_id=$2`, [docType, docId]);
@@ -146,15 +185,16 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const quote = await q1("SELECT * FROM quotes WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!quote) throw new ApiError(404, "Quote not found");
+      assertCanSeeBranch(user as BranchUser, quote.branchId, "strict");
       if (!["approved", "sent", "accepted"].includes(quote.status)) throw bad("Quote must be approved, sent or accepted before conversion");
       const number = await nextNumber(c, "SO");
       const o = await q1(
-        `INSERT INTO sales_orders (number, customer_id, quote_id, project_id, status, order_date, discount_amount, tax_rate, sales_rep_id, notes)
-         VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9) RETURNING id`,
-        [number, quote.customerId, quote.id, quote.projectId, today(), quote.discountAmount, quote.taxRate, quote.salesRepId ?? user.id, quote.notes], c);
+        `INSERT INTO sales_orders (number, customer_id, branch_id, quote_id, project_id, status, order_date, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10) RETURNING id`,
+        [number, quote.customerId, stampBranch(user as BranchUser, quote.branchId), quote.id, quote.projectId, today(), quote.discountAmount, quote.taxRate, quote.salesRepId ?? user.id, quote.notes], c);
       await c.query(
-        `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
-         SELECT 'order', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='quote' AND doc_id=$2`, [o.id, quote.id]);
+        `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order)
+         SELECT 'order', $1, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='quote' AND doc_id=$2`, [o.id, quote.id]);
       await recalcSales(c, "order", o.id);
       await c.query("UPDATE quotes SET status='converted' WHERE id=$1", [quote.id]);
       if (quote.projectId) await c.query("UPDATE projects SET contract_value = (SELECT total FROM sales_orders WHERE id=$1) WHERE id=$2 AND contract_value = 0", [o.id, quote.projectId]);
@@ -166,6 +206,7 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const o = await q1("SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!o) throw new ApiError(404, "Order not found");
+      assertCanSeeBranch(user as BranchUser, o.branchId, "strict");
       if (!["confirmed", "in_progress", "completed"].includes(o.status)) throw bad("Order must be confirmed before invoicing");
       const net = num(o.subtotal) - num(o.discountAmount);
       const prev = await q1("SELECT COUNT(*)::int AS n, COALESCE(SUM(subtotal - discount_amount),0) AS s FROM invoices WHERE order_id=$1 AND status <> 'void'", [o.id], c);
@@ -176,13 +217,13 @@ export const ACTIONS: Record<string, ActionDef> = {
       const number = await nextNumber(c, "INV");
       const full = !pct && prev.n === 0;
       const inv = await q1(
-        `INSERT INTO invoices (number, customer_id, order_id, project_id, status, issue_date, due_date, discount_amount, tax_rate, sales_rep_id, notes)
-         VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [number, o.customerId, o.id, o.projectId, today(), addDays(today(), terms), full ? o.discountAmount : 0, o.taxRate, o.salesRepId, o.notes], c);
+        `INSERT INTO invoices (number, customer_id, branch_id, order_id, project_id, status, issue_date, due_date, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [number, o.customerId, stampBranch(user as BranchUser, o.branchId), o.id, o.projectId, today(), addDays(today(), terms), full ? o.discountAmount : 0, o.taxRate, o.salesRepId, o.notes], c);
       if (full) {
         await c.query(
-          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
-           SELECT 'invoice', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='order' AND doc_id=$2`, [inv.id, o.id]);
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order)
+           SELECT 'invoice', $1, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='order' AND doc_id=$2`, [inv.id, o.id]);
       } else {
         const amount = pct ? r2((net * pct) / 100) : remaining;
         if (amount > remaining + 0.01) throw bad(`Amount exceeds the remaining un-invoiced balance (${remaining})`);
@@ -197,26 +238,10 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const inv = await q1("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!inv) throw new ApiError(404, "Invoice not found");
+      assertCanSeeBranch(user as BranchUser, inv.branchId, "strict");
       if (inv.status !== "draft") throw bad("Only draft invoices can be issued");
       if (!(num(inv.total) > 0)) throw bad("Invoice total must be greater than zero");
-      const total = num(inv.total), tax = num(inv.taxAmount);
-      const je = await postEntry(c, {
-        date: inv.issueDate, description: `Sales invoice ${inv.number}`, sourceType: "invoice", sourceId: inv.id, userId: user.id,
-        lines: [
-          { account: "ar", debit: total, projectId: inv.projectId },
-          { account: "sales", credit: r2(total - tax), projectId: inv.projectId },
-          { account: "vat_out", credit: tax },
-        ],
-      });
-      await c.query("UPDATE invoices SET status='issued', journal_entry_id=$1 WHERE id=$2", [je, inv.id]);
-      const rate = num(await getSetting("commission_rate", 0));
-      if (inv.salesRepId && rate > 0) {
-        const base = r2(total - tax);
-        await c.query(
-          `INSERT INTO commissions (user_id, invoice_id, base_amount, rate, amount) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (invoice_id) DO NOTHING`,
-          [inv.salesRepId, inv.id, base, rate, r2((base * rate) / 100)]);
-      }
-      if (inv.orderId) await c.query("UPDATE sales_orders SET status='in_progress' WHERE id=$1 AND status='confirmed'", [inv.orderId]);
+      await issueInvoiceCore(c, user, inv);
       return { ok: true };
     },
   },
@@ -225,6 +250,7 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const inv = await q1("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!inv) throw new ApiError(404, "Invoice not found");
+      assertCanSeeBranch(user as BranchUser, inv.branchId, "strict");
       if (!["issued"].includes(inv.status) || num(inv.paidAmount) > 0) throw bad("Only issued invoices with no payments can be voided (void payments first)");
       const lines = await q("SELECT * FROM journal_lines WHERE entry_id=$1", [inv.journalEntryId], c);
       await postEntry(c, {
@@ -236,24 +262,87 @@ export const ACTIONS: Record<string, ActionDef> = {
       return { ok: true };
     },
   },
+  /**
+   * Quick cash sale for walk-in customers: no customer record needed.
+   * Creates the invoice on the branch walk-in customer (optional name/phone
+   * kept on the invoice for warranty), issues it, records full payment and
+   * issues stock (with serials when tracked) — all in one transaction.
+   */
+  "sale.quickCash": {
+    perm: "sales.create",
+    run: async ({ c, user, body }) => {
+      const bu = user as BranchUser;
+      const warehouseId = int(body.warehouseId, "Warehouse");
+      const wh = await assertWarehouseAccess(c as any, bu, warehouseId);
+      const branchId = scopedBranchId(bu) ?? wh.branchId ?? null;
+      const lines: any[] = Array.isArray(body.lines) ? body.lines : [];
+      if (!lines.length) throw bad("Add at least one product line");
+      const acc = await q1("SELECT id, subtype FROM accounts WHERE id=$1", [int(body.accountId, "Cash/bank account")], c);
+      if (!acc || !["cash", "bank"].includes(acc.subtype)) throw bad("Select a cash or bank account");
+      for (const l of lines) {
+        if (l.productId && !String(l.description ?? "").trim()) {
+          const p = await q1("SELECT sku, name FROM products WHERE id=$1", [int(l.productId)], c);
+          if (p) l.description = `${p.name} (${p.sku})`;
+        }
+      }
+      const { floorsTotal } = await assertPriceBand(c as any, bu, lines);
+      const headerDisc = Math.max(0, num(body.discountAmount));
+      const sub = lines.reduce((s: number, l: any) => s + r2(num(l.quantity) * num(l.unitPrice) * (1 - num(l.discountPct) / 100)), 0);
+      if (!priceUnlimited(bu) && sub - headerDisc < floorsTotal - 0.005)
+        throw bad(`Overall discount pushes the total below the list-price floor (${r2(floorsTotal)}). Sellers cannot sell below the list price.`);
+      const walk = await walkinCustomer(c as any, branchId);
+      const terms = await getSetting("invoice_terms_days", 30);
+      const taxRate = body.taxRate != null && body.taxRate !== "" ? Math.max(0, num(body.taxRate)) : num(await getSetting("tax_rate", 0));
+      const number = await nextNumber(c, "INV");
+      const inv = await q1(
+        `INSERT INTO invoices (number, customer_id, branch_id, walkin_name, walkin_phone, status, issue_date, due_date, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [number, walk.id, branchId, String(body.walkinName ?? "").trim() || null, String(body.walkinPhone ?? "").trim() || null,
+         today(), addDays(today(), terms), headerDisc, taxRate, user.id, body.notes || "Quick cash sale"], c);
+      await insertLines(c, "sales", "invoice", inv.id, lines);
+      await recalcSales(c, "invoice", inv.id);
+      const fresh = await q1("SELECT * FROM invoices WHERE id=$1", [inv.id], c);
+      if (!(num(fresh.total) > 0)) throw bad("Invoice total must be greater than zero");
+      await issueInvoiceCore(c, user, fresh);
+      const total = num(fresh.total);
+      const payNum = await nextNumber(c, "PAY");
+      const p = await q1(
+        `INSERT INTO payments (number, direction, customer_id, invoice_id, account_id, amount, method, payment_date, reference, notes, created_by)
+         VALUES ($1,'in',$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [payNum, walk.id, inv.id, acc.id, total, body.method || "cash", today(), null, "Quick cash sale", user.id], c);
+      const pje = await postEntry(c, {
+        date: today(), description: `Quick sale receipt ${payNum} for invoice ${number}`, sourceType: "payment", sourceId: p.id, userId: user.id,
+        lines: [{ account: acc.id, debit: total }, { account: "ar", credit: total }],
+      });
+      await c.query("UPDATE payments SET journal_entry_id=$1 WHERE id=$2", [pje, p.id]);
+      await c.query("UPDATE invoices SET paid_amount=$1, status='paid' WHERE id=$2", [total, inv.id]);
+      for (const l of lines) {
+        if (!l.productId) continue;
+        const serials = Array.isArray(l.serials) ? l.serials.map((s: any) => String(s).trim()).filter(Boolean) : [];
+        await issueMaterial(c, { productId: int(l.productId), warehouseId, qty: num(l.quantity), refType: "invoice", refId: inv.id, userId: user.id, note: `Quick sale ${number}`, serials, customerId: walk.id });
+      }
+      return { id: inv.id, number };
+    },
+  },
   "order.toProforma": {
     perm: "sales.create",
     run: async ({ c, user, body }) => {
       const o = await q1("SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!o) throw new ApiError(404, "Sales order not found");
+      assertCanSeeBranch(user as BranchUser, o.branchId, "strict");
       if (!["draft", "confirmed", "in_progress", "completed"].includes(o.status)) throw bad("Cancelled orders cannot be converted to a proforma invoice");
       const pct = num(body.percent);
       if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
       const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
       const number = await nextNumber(c, "PF");
       const pf = await q1(
-        `INSERT INTO proforma_invoices (number, customer_id, order_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
-         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [number, o.customerId, o.id, o.quoteId, o.projectId, today(), addDays(today(), days), pct ? 0 : o.discountAmount, o.taxRate, o.salesRepId ?? user.id, body.notes ?? o.notes], c);
+        `INSERT INTO proforma_invoices (number, customer_id, branch_id, order_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,'draft',$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [number, o.customerId, stampBranch(user as BranchUser, o.branchId), o.id, o.quoteId, o.projectId, today(), addDays(today(), days), pct ? 0 : o.discountAmount, o.taxRate, o.salesRepId ?? user.id, body.notes ?? o.notes], c);
       if (!pct) {
         await c.query(
-          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
-           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='order' AND doc_id=$2`, [pf.id, o.id]);
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='order' AND doc_id=$2`, [pf.id, o.id]);
       } else {
         const net = num(o.subtotal) - num(o.discountAmount);
         const amount = r2((net * pct) / 100);
@@ -269,19 +358,20 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const qt = await q1("SELECT * FROM quotes WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!qt) throw new ApiError(404, "Quotation not found");
+      assertCanSeeBranch(user as BranchUser, qt.branchId, "strict");
       if (!["draft", "pending_approval", "approved", "sent", "accepted"].includes(qt.status)) throw bad("This quotation can no longer be converted to a proforma invoice");
       const pct = num(body.percent);
       if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
       const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
       const number = await nextNumber(c, "PF");
       const pf = await q1(
-        `INSERT INTO proforma_invoices (number, customer_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes, terms)
-         VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [number, qt.customerId, qt.id, qt.projectId, today(), addDays(today(), days), pct ? 0 : qt.discountAmount, qt.taxRate, qt.salesRepId ?? user.id, body.notes ?? qt.notes, qt.terms], c);
+        `INSERT INTO proforma_invoices (number, customer_id, branch_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes, terms)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [number, qt.customerId, stampBranch(user as BranchUser, qt.branchId), qt.id, qt.projectId, today(), addDays(today(), days), pct ? 0 : qt.discountAmount, qt.taxRate, qt.salesRepId ?? user.id, body.notes ?? qt.notes, qt.terms], c);
       if (!pct) {
         await c.query(
-          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
-           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='quote' AND doc_id=$2`, [pf.id, qt.id]);
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='quote' AND doc_id=$2`, [pf.id, qt.id]);
       } else {
         const net = num(qt.subtotal) - num(qt.discountAmount);
         const amount = r2((net * pct) / 100);
@@ -297,19 +387,20 @@ export const ACTIONS: Record<string, ActionDef> = {
     run: async ({ c, user, body }) => {
       const inv = await q1("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!inv) throw new ApiError(404, "Invoice not found");
+      assertCanSeeBranch(user as BranchUser, inv.branchId, "strict");
       if (inv.status !== "draft") throw bad("Only draft invoices can be converted to a proforma invoice");
       const pct = num(body.percent);
       if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
       const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
       const number = await nextNumber(c, "PF");
       const pf = await q1(
-        `INSERT INTO proforma_invoices (number, customer_id, order_id, invoice_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
-         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [number, inv.customerId, inv.orderId, inv.id, inv.projectId, today(), addDays(today(), days), pct ? 0 : inv.discountAmount, inv.taxRate, inv.salesRepId ?? user.id, body.notes ?? inv.notes], c);
+        `INSERT INTO proforma_invoices (number, customer_id, branch_id, order_id, invoice_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,'draft',$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [number, inv.customerId, stampBranch(user as BranchUser, inv.branchId), inv.orderId, inv.id, inv.projectId, today(), addDays(today(), days), pct ? 0 : inv.discountAmount, inv.taxRate, inv.salesRepId ?? user.id, body.notes ?? inv.notes], c);
       if (!pct) {
         await c.query(
-          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
-           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='invoice' AND doc_id=$2`, [pf.id, inv.id]);
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='invoice' AND doc_id=$2`, [pf.id, inv.id]);
       } else {
         const net = num(inv.subtotal) - num(inv.discountAmount);
         const amount = r2((net * pct) / 100);
@@ -322,9 +413,10 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
   "proforma.issue": {
     perm: "sales.update",
-    run: async ({ c, body }) => {
+    run: async ({ c, user, body }) => {
       const pf = await q1("SELECT * FROM proforma_invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!pf) throw new ApiError(404, "Proforma invoice not found");
+      assertCanSeeBranch(user as BranchUser, pf.branchId, "strict");
       if (pf.status !== "draft") throw bad("Only draft proforma invoices can be issued");
       if (!(num(pf.total) > 0)) throw bad("Proforma invoice total must be greater than zero");
       await c.query("UPDATE proforma_invoices SET status='issued' WHERE id=$1", [pf.id]);
@@ -333,9 +425,10 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
   "proforma.void": {
     perm: "sales.approve",
-    run: async ({ c, body }) => {
+    run: async ({ c, user, body }) => {
       const pf = await q1("SELECT * FROM proforma_invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
       if (!pf) throw new ApiError(404, "Proforma invoice not found");
+      assertCanSeeBranch(user as BranchUser, pf.branchId, "strict");
       if (!["draft", "issued"].includes(pf.status)) throw bad("This proforma invoice can no longer be voided");
       await c.query("UPDATE proforma_invoices SET status='void' WHERE id=$1", [pf.id]);
       return { ok: true };
@@ -354,6 +447,7 @@ export const ACTIONS: Record<string, ActionDef> = {
       if (dir === "in") {
         const inv = await q1("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [int(body.invoiceId, "Invoice")], c);
         if (!inv || !["issued", "partial"].includes(inv.status)) throw bad("Invoice is not open for payment");
+        assertCanSeeBranch(user as BranchUser, inv.branchId, "strict");
         const outstanding = r2(num(inv.total) - num(inv.paidAmount));
         if (amount > outstanding + 0.005) throw bad(`Amount exceeds outstanding balance (${outstanding})`);
         const p = await q1(
@@ -523,6 +617,7 @@ export const ACTIONS: Record<string, ActionDef> = {
       const serials: string[] = String(body.serials ?? "").split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
       const prod = await q1("SELECT * FROM products WHERE id=$1", [productId], c);
       if (!prod) throw new ApiError(404, "Product not found");
+      await assertWarehouseAccess(c as any, user as BranchUser, wh);
       const projectId = body.projectId ? int(body.projectId) : null;
       if (type === "receipt") {
         if (!(qty > 0)) throw bad("Quantity must be positive");
@@ -552,6 +647,7 @@ export const ACTIONS: Record<string, ActionDef> = {
       if (type === "transfer") {
         const to = int(body.toWarehouseId, "Destination warehouse");
         if (to === wh) throw bad("Source and destination must differ");
+        await assertWarehouseAccess(c as any, user as BranchUser, to);
         if (!(qty > 0)) throw bad("Quantity must be positive");
         if (prod.trackSerial && serials.length !== qty) throw bad(`${qty} serial number(s) required`);
         const tid = await nextNumber(c, "TRF");

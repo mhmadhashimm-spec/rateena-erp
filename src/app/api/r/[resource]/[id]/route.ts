@@ -4,9 +4,9 @@ import { resPerm } from "@/lib/resources";
 
 export const dynamic = "force-dynamic";
 
-export const GET = route(async ({ params }) => {
+export const GET = route(async ({ params, user }) => {
   const r = getRes(params.resource);
-  return getRow(r, parseInt(params.id, 10));
+  return getRow(r, parseInt(params.id, 10), undefined, user);
 }, { perm: (c) => resPerm(getRes(c.params.resource), "read") });
 
 export const PATCH = route(async ({ params, body, user, ip }) => {

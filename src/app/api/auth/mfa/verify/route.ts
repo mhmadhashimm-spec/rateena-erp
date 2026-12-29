@@ -49,7 +49,7 @@ export const POST = route(async ({ body, ip, req }) => {
 
   await pool.query("DELETE FROM mfa_challenges WHERE id=$1", [ch.id]);
   const ua = req.headers.get("user-agent") ?? "";
-  const token = await createSession(user.id, ip, ua);
+  const token = await createSession(user.id, ip, ua, ch.branchId ?? user.branchId ?? null);
   await pool.query("INSERT INTO login_logs (email, user_id, success, reason, ip, user_agent) VALUES ($1,$2,true,$3,$4,$5)",
     [user.email, user.id, usedBackup ? "mfa_backup_ok" : "mfa_ok", ip, ua.slice(0, 250)]);
   await audit(user, "mfa.verify", "user", user.id, usedBackup ? "Signed in with a backup recovery code" : "Two-factor verification succeeded", undefined, undefined, ip);
