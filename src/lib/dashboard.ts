@@ -60,5 +60,20 @@ export async function getDashboard(days: number) {
        FROM users u WHERE u.is_active ORDER BY revenue DESC, tasks_done DESC LIMIT 8`, [iso(from), iso(to)]);
   const lateProjects = await q("SELECT id, code, name, end_date, progress FROM projects WHERE status NOT IN ('delivered','cancelled') AND end_date < CURRENT_DATE ORDER BY end_date LIMIT 6");
   const urgentTasks = await q("SELECT t.id, t.title, t.due_date, t.priority, u.name AS assignee FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.status<>'done' AND t.due_date <= CURRENT_DATE + interval '3 days' ORDER BY t.due_date LIMIT 6");
-  return { period: { from: iso(from), to: iso(to), days }, kpi, charts: { monthly, cashflow, projectsByStatus, leadsByStage, stockByCategory }, staff, lateProjects, urgentTasks };
+  // Billing cards (Daftra-style): latest invoices, overdue/due-soon, latest payments, low-stock list.
+  const latestInvoices = await q(`SELECT i.id, i.number, i.status, i.total, i.paid_amount, i.issue_date, i.due_date, c.name AS customer
+    FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id
+    WHERE i.status IN ('issued','partial','paid') ORDER BY i.issue_date DESC, i.id DESC LIMIT 6`);
+  const dueInvoices = await q(`SELECT i.id, i.number, i.status, i.total, i.paid_amount, i.due_date, c.name AS customer
+    FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id
+    WHERE i.status IN ('issued','partial') AND i.total > i.paid_amount AND i.due_date <= CURRENT_DATE + interval '7 days'
+    ORDER BY i.due_date ASC LIMIT 6`);
+  const latestPayments = await q(`SELECT p.id, p.number, p.direction, p.amount, p.method, p.payment_date, c.name AS customer, s.name AS supplier, inv.number AS invoice_number
+    FROM payments p LEFT JOIN customers c ON c.id=p.customer_id LEFT JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN invoices inv ON inv.id=p.invoice_id
+    WHERE p.status='posted' ORDER BY p.payment_date DESC, p.id DESC LIMIT 6`);
+  const lowStockItems = await q(`SELECT p.id, p.sku, p.name, p.reorder_level, COALESCE(SUM(m.quantity),0) AS qty
+    FROM products p LEFT JOIN stock_movements m ON m.product_id=p.id
+    WHERE p.is_active AND p.reorder_level > 0 GROUP BY p.id, p.sku, p.name, p.reorder_level
+    HAVING COALESCE(SUM(m.quantity),0) <= p.reorder_level ORDER BY qty ASC LIMIT 10`);
+  return { period: { from: iso(from), to: iso(to), days }, kpi, charts: { monthly, cashflow, projectsByStatus, leadsByStage, stockByCategory }, staff, lateProjects, urgentTasks, latestInvoices, dueInvoices, latestPayments, lowStockItems };
 }

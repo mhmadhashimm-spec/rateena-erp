@@ -130,11 +130,14 @@ function ReceiveModal({ po, lines, onClose, onDone }: { po: any; lines: Line[]; 
 export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; resource: string; id: number }) {
   const r = RES[resource];
   const docType = DOCTYPE[resource];
-  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, currency, fxRate, aedRate } = useApp();
+  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, companyAddress, currency, fxRate, aedRate } = useApp();
   const router = useRouter();
   const { run, busy } = useRun();
   const { data, error, loading, reload } = useFetch(`/api/r/${resource}/${id}`);
   const lines = useFetch(`/api/doc-lines?kind=${kind}&docType=${docType}&docId=${id}`);
+  const partyId = data?.row?.[kind === "sales" ? "customerId" : "supplierId"];
+  const partyInfo = useFetch(partyId ? `/api/r/${kind === "sales" ? "customers" : "suppliers"}/${partyId}` : null, [partyId]);
+  const partyRow = partyInfo.data?.row;
   const [tab, setTab] = useState("lines");
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
@@ -276,21 +279,27 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
           <div className="text-end shrink-0">
             <div className="text-[25px] font-extrabold leading-tight text-[#1d7313]">{ptAr}</div>
             <div className="text-[11px] tracking-[.22em] uppercase text-neutral-500" dir="ltr">{ptEn}</div>
-            <div className="mt-1.5 text-[12.5px] space-y-0.5">
+            <div className="mt-1.5 text-[12.5px] space-y-0.5 border border-neutral-300 rounded-md px-3 py-1.5 inline-block text-start">
               <div>{t("Doc. No.", "رقم المستند")}: <b className="tabular-nums">{row.number}</b></div>
               {printDate && <div>{t("Date", "التاريخ")}: <b className="tabular-nums">{printDate}</b></div>}
               {printDue && <div>{printDueLabel}: <b className="tabular-nums">{printDue}</b></div>}
               <div>{t("Status", "الحالة")}: <Badge v={status} /></div>
+              {data.refs?.salesRepId?.[row.salesRepId] && <div>{t("Prepared by", "أعدّها")}: {data.refs.salesRepId[row.salesRepId]}</div>}
             </div>
           </div>
         </div>
         <div className="flex items-start justify-between gap-6 mt-3">
-          <div className="text-[13px]">
-            <div className="text-[11px] font-bold text-neutral-500 mb-0.5">{kind === "purchase" ? t("Supplier", "المورد") : t("Billed to", "العميل")}</div>
-            <div className="text-[16px] font-bold">{partyName}</div>
+          <div className="border border-neutral-300 rounded-md px-3 py-2 text-[12.5px] leading-relaxed max-w-[46%]">
+            <div className="text-[11px] font-bold text-neutral-500">{t("From", "من")} — {trading || company}</div>
+            {companyAddress && <div>{companyAddress}</div>}
+            {[companyPhone, companyEmail].filter(Boolean).length > 0 && <div className="text-neutral-600">{[companyPhone, companyEmail].filter(Boolean).join(" · ")}</div>}
           </div>
-          <div className="text-[12px] text-neutral-500 text-end">
-            <div dir="ltr" className="tracking-[.14em] uppercase">{company} · {row.number}</div>
+          <div className="border border-neutral-300 rounded-md px-3 py-2 text-[12.5px] leading-relaxed text-end max-w-[46%]">
+            <div className="text-[11px] font-bold text-neutral-500">{kind === "purchase" ? t("Supplier", "المورد") : t("Billed to", "فاتورة إلى")}</div>
+            <div className="text-[15px] font-bold">{partyRow?.name || partyName}</div>
+            {partyRow?.code && <div className="text-neutral-500 tabular-nums">{partyRow.code}</div>}
+            {[partyRow?.address, partyRow?.city].filter(Boolean).length > 0 && <div className="text-neutral-600">{[partyRow.address, partyRow.city].filter(Boolean).join(" · ")}</div>}
+            {[partyRow?.phone, partyRow?.email].filter(Boolean).length > 0 && <div className="text-neutral-600">{[partyRow.phone, partyRow.email].filter(Boolean).join(" · ")}</div>}
           </div>
         </div>
         {resource === "proforma_invoices" && (
@@ -332,7 +341,7 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
             <div className="w-[340px] text-[13px] border border-neutral-300 rounded-md overflow-hidden">
               <div className="flex justify-between px-3 py-1.5"><span className="text-neutral-600">{t("Subtotal", "المجموع")}</span><b className="tabular-nums">{money(row.subtotal ?? row.total)}</b></div>
               {kind === "sales" && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Discount", "الخصم")}</span><b className="tabular-nums">{money(row.discountAmount)}</b></div>}
-              {(kind === "sales" || docType === "order") && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Tax", "الضريبة")}</span><b className="tabular-nums">{money(row.taxAmount)}</b></div>}
+              {(kind === "sales" || docType === "order") && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Tax", "الضريبة")}{Number(row.taxRate) > 0 ? ` (${n(row.taxRate, Number(row.taxRate) % 1 ? 2 : 0)}%)` : ""}</span><b className="tabular-nums">{money(row.taxAmount)}</b></div>}
               <div className="flex justify-between px-3 py-2 border-t-2 border-[#248a18] bg-[#e9f4e2] text-[15px]" style={{ printColorAdjust: "exact" }}><b>{t("Total", "الإجمالي")}</b><b className="tabular-nums">{money(row.total)}</b></div>
               {resource === "invoices" && status !== "draft" && <>
                 <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Paid", "المدفوع")}</span><b className="tabular-nums text-[#248a18]">{money(row.paidAmount)}</b></div>
@@ -348,6 +357,10 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
             <div><div className="border-t border-neutral-500 pt-1.5">{t("Customer signature", "توقيع العميل")}</div></div>
             <div><div className="border-t border-neutral-500 pt-1.5">{t("Accountant", "المحاسب")}</div></div>
             <div><div className="border-t border-neutral-500 pt-1.5">{t("Management", "الإدارة")}</div></div>
+          </div>
+          <div className="mt-8 border-t border-neutral-300 pt-2 text-center text-[11.5px] text-neutral-500">
+            <div>{[trading || company, companyAddress, companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div>
+            {kind === "sales" && <div className="mt-0.5 font-semibold">{t("Thank you for your business", "شكرًا لتعاملكم معنا")}</div>}
           </div>
         </div>
       )}

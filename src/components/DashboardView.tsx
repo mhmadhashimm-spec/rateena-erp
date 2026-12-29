@@ -6,7 +6,7 @@ import { act, Badge, Modal, Progress, useRun } from "@/components/ui";
 import { BarChart, Donut, LineChart, Sparkline } from "@/components/charts";
 import { Icon } from "@/components/icons";
 
-const WIDGETS = ["kpi", "finance", "projects", "sales", "inventory", "staff", "alerts"] as const;
+const WIDGETS = ["kpi", "finance", "billing", "projects", "sales", "inventory", "staff", "alerts"] as const;
 const delta = (c: number, p: number) => (p ? ((c - p) / Math.abs(p)) * 100 : c ? 100 : null);
 
 /* ---------- KPI icons (Lucide via vendored Icon set) ---------- */
@@ -67,7 +67,7 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
   const [order, setOrder] = useState<string[]>([...(prefs.order ?? []).filter((x) => (WIDGETS as readonly string[]).includes(x)), ...WIDGETS.filter((x) => !(prefs.order ?? []).includes(x))]);
   const [cust, setCust] = useState(false);
   const k = data.kpi, c = data.charts;
-  const names: Record<string, string> = { kpi: t("Key indicators", "المؤشرات الرئيسية"), finance: t("Financial trends", "الاتجاهات المالية"), projects: t("Projects", "المشاريع"), sales: t("Sales & pipeline", "المبيعات والمسار"), inventory: t("Inventory", "المخزون"), staff: t("Team performance", "أداء الفريق"), alerts: t("Alerts & urgent tasks", "التنبيهات والمهام العاجلة") };
+  const names: Record<string, string> = { kpi: t("Key indicators", "المؤشرات الرئيسية"), finance: t("Financial trends", "الاتجاهات المالية"), billing: t("Invoices & payments", "الفواتير والمدفوعات"), projects: t("Projects", "المشاريع"), sales: t("Sales & pipeline", "المبيعات والمسار"), inventory: t("Inventory", "المخزون"), staff: t("Team performance", "أداء الفريق"), alerts: t("Alerts & urgent tasks", "التنبيهات والمهام العاجلة") };
   const save = async (h: string[], o: string[]) => { setHidden(h); setOrder(o); await run(() => act("prefs.save", { key: "dashboard", value: { hidden: h, order: o } })); };
   const move = (key: string, d: number) => { const i = order.indexOf(key), j = i + d; if (j < 0 || j >= order.length) return; const o = [...order]; [o[i], o[j]] = [o[j], o[i]]; save(hidden, o); };
   const periods = [[7, t("7 days", "7 أيام")], [30, t("30 days", "30 يوماً")], [90, t("90 days", "90 يوماً")], [365, t("1 year", "سنة")]] as const;
@@ -124,6 +124,39 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
           <KpiCard icon={ico.shield} label={t("Pending approvals", "موافقات معلقة")} value={n(k.pendingApprovals)} tone={k.pendingApprovals ? "warn" : "good"} />
         </div>
       </div>) : null,
+    billing: finance ? (
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="card card-pad">
+          <div className="flex items-center justify-between mb-3"><div className="font-bold">{t("Latest invoices", "أحدث الفواتير")}</div><Link href="/r/invoices" className="text-[12px] text-info font-semibold">{t("View all", "عرض الكل")}</Link></div>
+          {!data.latestInvoices?.length ? <div className="text-muted py-8 text-center">{t("No invoices yet", "لا فواتير بعد")}</div> : (
+            <ul className="space-y-1.5">{data.latestInvoices.map((inv: any) => (
+              <li key={inv.id}><Link href={`/r/invoices/${inv.id}`} className="flex items-center gap-2 hover:bg-sun-50 rounded-lg px-2 py-1.5 transition">
+                <span className="flex-1 min-w-0"><span className="block font-semibold tabular-nums truncate">{inv.number}</span><span className="block text-[12px] text-muted truncate">{inv.customer ?? "—"} · {inv.issueDate}</span></span>
+                <span className="text-end shrink-0"><span className="block font-bold tabular-nums">{money(inv.total)}</span><Badge v={inv.status} /></span>
+              </Link></li>))}
+            </ul>)}
+        </div>
+        <div className="card card-pad">
+          <div className="flex items-center justify-between mb-3"><div className="font-bold">{t("Overdue & due soon", "فواتير متأخرة وقادمة")}</div>{data.dueInvoices?.length ? <span className="badge b-red">{n(data.dueInvoices.length)}</span> : null}</div>
+          {!data.dueInvoices?.length ? <div className="text-ok py-8 text-center font-semibold flex items-center justify-center gap-2"><Icon name="CircleCheck" size={19} />{t("Nothing overdue", "لا مستحقات متأخرة")}</div> : (
+            <ul className="space-y-1.5">{data.dueInvoices.map((inv: any) => { const overdue = String(inv.dueDate) < new Date().toISOString().slice(0, 10); return (
+              <li key={inv.id}><Link href={`/r/invoices/${inv.id}`} className="flex items-center gap-2 hover:bg-sun-50 rounded-lg px-2 py-1.5 transition">
+                <span className="flex-1 min-w-0"><span className="block font-semibold tabular-nums truncate">{inv.number}</span><span className="block text-[12px] text-muted truncate">{inv.customer ?? "—"}</span></span>
+                <span className="text-end shrink-0"><span className="block font-bold tabular-nums text-bad">{money(Number(inv.total) - Number(inv.paidAmount))}</span><span className={`block text-[11px] tabular-nums ${overdue ? "text-bad font-bold" : "text-amber-600"}`}>{t("Due", "الاستحقاق")} {inv.dueDate}</span></span>
+              </Link></li>); })}
+            </ul>)}
+        </div>
+        <div className="card card-pad">
+          <div className="flex items-center justify-between mb-3"><div className="font-bold">{t("Latest payments", "أحدث المدفوعات")}</div><Link href="/r/payments" className="text-[12px] text-info font-semibold">{t("View all", "عرض الكل")}</Link></div>
+          {!data.latestPayments?.length ? <div className="text-muted py-8 text-center">{t("No payments yet", "لا مدفوعات بعد")}</div> : (
+            <ul className="space-y-1.5">{data.latestPayments.map((p: any) => (
+              <li key={p.id} className="flex items-center gap-2 px-2 py-1.5">
+                <span className="flex-1 min-w-0"><span className="block font-semibold tabular-nums truncate">{p.number}{p.invoiceNumber ? <span className="text-muted font-normal"> · {p.invoiceNumber}</span> : null}</span><span className="block text-[12px] text-muted truncate">{p.customer || p.supplier || "—"} · {p.paymentDate} · {w(p.method)}</span></span>
+                <span className={`font-bold tabular-nums shrink-0 ${p.direction === "in" ? "text-ok" : "text-bad"}`}>{p.direction === "in" ? "+" : "−"}{money(p.amount)}</span>
+              </li>))}
+            </ul>)}
+        </div>
+      </div>) : null,
     projects: (
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="card card-pad"><div className="font-bold mb-3">{t("Projects by status", "المشاريع حسب الحالة")}</div><Donut data={c.projectsByStatus.map((x: any) => ({ label: lbl(x.label), value: x.value }))} size={150} /></div>
@@ -142,12 +175,21 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
         <div className="card card-pad"><div className="font-bold mb-3">{t("Leads by stage", "العملاء المحتملون حسب المرحلة")}</div><Donut data={c.leadsByStage.map((x: any) => ({ label: lbl(x.label), value: x.value }))} size={140} /></div>
       </div>),
     inventory: (
-      <div className="grid lg:grid-cols-3 gap-4">
-        <div className="grid gap-3 sm:gap-4 content-start">
-          <KpiCard tone="good" icon={ico.box} label={t("Inventory value", "قيمة المخزون")} value={money(k.inventoryValue)} />
-          <KpiCard icon={ico.alert} label={t("Low-stock items", "أصناف منخفضة المخزون")} value={n(k.lowStock)} tone={k.lowStock ? "bad" : "good"} sub={can("inventory.read") ? <Link href="/inventory/balances" className="text-info font-semibold">{t("View", "عرض")}</Link> : undefined} />
+      <div className="space-y-4">
+        <div className="grid lg:grid-cols-3 gap-4">
+          <div className="grid gap-3 sm:gap-4 content-start">
+            <KpiCard tone="good" icon={ico.box} label={t("Inventory value", "قيمة المخزون")} value={money(k.inventoryValue)} />
+            <KpiCard icon={ico.alert} label={t("Low-stock items", "أصناف منخفضة المخزون")} value={n(k.lowStock)} tone={k.lowStock ? "bad" : "good"} sub={can("inventory.read") ? <Link href="/inventory/balances" className="text-info font-semibold">{t("View", "عرض")}</Link> : undefined} />
+          </div>
+          <div className="card card-pad lg:col-span-2"><div className="font-bold mb-3">{t("Stock value by category", "قيمة المخزون حسب الفئة")}</div><Donut data={c.stockByCategory.map((x: any) => ({ label: lbl(x.label), value: Number(x.value) }))} size={150} fmt={(v) => n(v)} /></div>
         </div>
-        <div className="card card-pad lg:col-span-2"><div className="font-bold mb-3">{t("Stock value by category", "قيمة المخزون حسب الفئة")}</div><Donut data={c.stockByCategory.map((x: any) => ({ label: lbl(x.label), value: Number(x.value) }))} size={150} fmt={(v) => n(v)} /></div>
+        {can("inventory.read") && data.lowStockItems?.length > 0 && (
+          <div className="card card-pad">
+            <div className="flex items-center justify-between mb-3"><div className="font-bold">{t("Items needing reorder", "أصناف تحتاج إعادة طلب")}</div><Link href="/inventory/balances" className="text-[12px] text-info font-semibold">{t("Inventory balances", "أرصدة المخزون")}</Link></div>
+            <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-2">{data.lowStockItems.map((p: any) => (
+              <li key={p.id} className="flex items-center gap-2 text-[13px]"><span className="flex-1 min-w-0 truncate"><span className="font-mono text-[12px] text-muted tabular-nums">{p.sku}</span> <span className="font-medium">{p.name}</span></span><span className="tabular-nums text-bad font-bold shrink-0">{n(Number(p.qty))} / {n(Number(p.reorderLevel))}</span></li>))}
+            </ul>
+          </div>)}
       </div>),
     staff: (
       <div className="card overflow-hidden"><div className="font-bold p-4 pb-2">{t("Employee performance", "أداء الموظفين")}</div><div className="overflow-x-auto"><table className="tbl"><thead><tr><th>{t("Employee", "الموظف")}</th><th className="num">{t("Sales revenue", "إيرادات المبيعات")}</th><th className="num">{t("Tasks done", "المهام المنجزة")}</th><th className="num">{t("Tasks open", "المهام المفتوحة")}</th></tr></thead>
