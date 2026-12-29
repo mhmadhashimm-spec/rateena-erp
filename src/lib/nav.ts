@@ -45,6 +45,7 @@ export const NAV: NavGroup[] = [
     { href: "/r/supplier_quotes", title: ["Supplier quotes", "عروض الموردين"], perm: "procurement.read", icon: "FileSearch" },
     { href: "/r/purchase_orders", title: ["Purchase orders", "أوامر الشراء"], perm: "procurement.read", icon: "ShoppingCart" },
     { href: "/r/supplier_invoices", title: ["Supplier invoices", "فواتير الموردين"], perm: "procurement.read", icon: "ReceiptText" },
+    { href: "/r/import_costs", title: ["Import costs", "تكاليف الاستيراد"], perm: "procurement.read", icon: "Scale" },
     { href: "/r/supplier_evaluations", title: ["Supplier ratings", "تقييم الموردين"], perm: "procurement.read", icon: "Star" },
   ] },
   { key: "finance", title: ["Finance & accounting", "المالية والمحاسبة"], items: [
@@ -55,6 +56,10 @@ export const NAV: NavGroup[] = [
     { href: "/finance/ledger", title: ["General ledger", "دفتر الأستاذ"], perm: "finance.read", icon: "NotebookText" },
     { href: "/r/accounts", title: ["Chart of accounts", "شجرة الحسابات"], perm: "finance.read", icon: "Landmark" },
     { href: "/r/cost_centers", title: ["Cost centers", "مراكز التكلفة"], perm: "finance.read", icon: "Target" },
+    { href: "/r/accounting_periods", title: ["Accounting periods", "الفترات المحاسبية"], perm: "finance.read", icon: "Lock" },
+  ] },
+  { key: "fleet", title: ["Fleet", "السيارات"], items: [
+    { href: "/r/vehicles", title: ["Vehicles", "السيارات"], perm: "fleet.read", icon: "Truck" },
   ] },
   { key: "hr", title: ["Human resources", "الموارد البشرية"], items: [
     { href: "/r/employees", title: ["Employees", "الموظفون"], perm: "hr.read", icon: "ContactRound" },

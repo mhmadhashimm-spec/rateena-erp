@@ -623,6 +623,96 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
 
   /* ---------- inventory ---------- */
+  "importCost.post": {
+    perm: "procurement.update",
+    run: async ({ c, user, body }) => {
+      const ic = await q1("SELECT * FROM import_costs WHERE id=$1 FOR UPDATE", [int(body.id, "Import cost")], c);
+      if (!ic) throw new ApiError(404, "Import cost not found");
+      if (ic.status !== "draft") throw bad(`Import cost ${ic.number} is already ${ic.status}`);
+      const amount = r2(num(ic.amount));
+      if (!(amount > 0)) throw bad("Import cost amount must be positive");
+      const lines = await q("SELECT * FROM purchase_lines WHERE doc_type='order' AND doc_id=$1 AND received_qty > 0 AND product_id IS NOT NULL", [ic.purchaseOrderId], c);
+      if (!lines.length) throw bad("No received goods on this purchase order yet — receive the goods before posting import costs");
+      // Aggregate received value per product, then keep only products still in stock:
+      // import cost is capitalized onto goods on hand, never onto sold-out lines.
+      const perBase = new Map<number, number>();
+      for (const l of lines) perBase.set(l.productId, r2((perBase.get(l.productId) ?? 0) + num(l.receivedQty) * num(l.unitPrice)));
+      const stocked: { productId: number; base: number; qty: number }[] = [];
+      for (const [productId, base] of perBase) {
+        const st = await q1("SELECT COALESCE(SUM(quantity),0) AS q FROM stock_movements WHERE product_id=$1", [productId], c);
+        const qty = num(st?.q);
+        if (qty > 0) stocked.push({ productId, base, qty });
+      }
+      if (!stocked.length) throw bad("All received goods from this order are out of stock — import cost cannot be capitalized onto inventory. Record a manual journal entry instead.");
+      const totalBase = stocked.reduce((s, b) => s + b.base, 0);
+      if (!(totalBase > 0)) throw bad("Received goods in stock have zero value — cannot allocate import costs by value");
+      // Allocate pro-rata by received value; rounding residual goes to the last product.
+      let allocated = 0;
+      const allocations: { productId: number; amount: number; perUnit: number }[] = [];
+      for (let i = 0; i < stocked.length; i++) {
+        const b = stocked[i];
+        const share = i === stocked.length - 1 ? r2(amount - allocated) : r2(amount * (b.base / totalBase));
+        allocated = r2(allocated + share);
+        const perUnit = r2(share / b.qty);
+        if (perUnit > 0) await c.query("UPDATE products SET cost_price = cost_price + $1 WHERE id=$2", [perUnit, b.productId]);
+        allocations.push({ productId: b.productId, amount: share, perUnit });
+      }
+      let creditAccount: any = "ap";
+      if (ic.accountId) {
+        const acc = await q1("SELECT id, subtype FROM accounts WHERE id=$1", [ic.accountId], c);
+        if (!acc || !["cash", "bank"].includes(acc.subtype)) throw bad("Paid-from account must be a cash/bank account");
+        creditAccount = acc.id;
+      }
+      await postEntry(c, { date: ic.costDate, description: `Import cost ${ic.number} — ${ic.description}`, sourceType: "import_cost", sourceId: ic.id, userId: user.id,
+        lines: [{ account: "inventory", debit: amount }, { account: creditAccount, credit: amount }] });
+      await c.query("UPDATE import_costs SET status='posted', allocated_total=$1 WHERE id=$2", [amount, ic.id]);
+      return { ok: true, allocated: amount, allocations };
+    },
+  },
+  "period.close": {
+    perm: "finance.approve",
+    run: async ({ c, user, body }) => {
+      let row = body.id ? await q1("SELECT * FROM accounting_periods WHERE id=$1 FOR UPDATE", [int(body.id, "Period")], c) : null;
+      if (!row) {
+        const startDate = String(body.startDate ?? "");
+        const endDate = String(body.endDate ?? startDate);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) throw bad("Valid start and end dates are required");
+        const periodKey = String(body.periodKey || startDate.slice(0, 7));
+        row = await q1("INSERT INTO accounting_periods (period_key, start_date, end_date, notes) VALUES ($1,$2,$3,$4) ON CONFLICT (period_key) DO UPDATE SET start_date=EXCLUDED.start_date, end_date=EXCLUDED.end_date RETURNING *", [periodKey, startDate, endDate, body.notes || null], c);
+      }
+      if (row.status === "closed") throw bad(`Period ${row.periodKey} is already closed`);
+      await c.query("UPDATE accounting_periods SET status='closed', closed_by=$1, closed_at=now(), notes=COALESCE($2, notes) WHERE id=$3", [user.id, body.notes || null, row.id]);
+      await c.query("INSERT INTO notifications (user_id, type, severity, title, title_ar, body, body_ar, link, dedupe_key) SELECT id, 'period_closed', 'info', $2, $3, $4, $5, '/r/accounting_periods', $6 FROM users WHERE is_active AND (role_key IN ('super_admin','owner','finance_manager') OR id=$1) ON CONFLICT (user_id, dedupe_key) DO NOTHING",
+        [user.id, `Period ${row.periodKey} closed`, `أُغلقت الفترة ${row.periodKey}`, `Postings into ${row.periodKey} are now blocked`, `أُغلقت الفترة ${row.periodKey} — أُوقفت القيود فيها`, `period-closed:${row.id}`]);
+      return { ok: true, periodKey: row.periodKey };
+    },
+  },
+  "period.reopen": {
+    perm: "admin.update",
+    run: async ({ c, user, body }) => {
+      const row = await q1("SELECT * FROM accounting_periods WHERE id=$1 FOR UPDATE", [int(body.id, "Period")], c);
+      if (!row) throw new ApiError(404, "Period not found");
+      if (row.status !== "closed") throw bad(`Period ${row.periodKey} is not closed`);
+      await c.query("UPDATE accounting_periods SET status='open', closed_by=NULL, closed_at=NULL WHERE id=$1", [row.id]);
+      return { ok: true, periodKey: row.periodKey };
+    },
+  },
+  "vehicle.addLog": {
+    perm: "fleet.create",
+    run: async ({ c, user, body }) => {
+      const vehicleId = int(body.vehicleId, "Vehicle");
+      const v = await q1("SELECT * FROM vehicles WHERE id=$1 FOR UPDATE", [vehicleId], c);
+      if (!v) throw new ApiError(404, "Vehicle not found");
+      assertCanSeeBranch(user as BranchUser, v.branchId, "strict");
+      const type = String(body.type || "fuel");
+      if (!["fuel", "trip", "maintenance", "repair", "inspection"].includes(type)) throw bad("Invalid log type");
+      const odo = num(body.odometer);
+      const log = await q1("INSERT INTO vehicle_logs (vehicle_id, log_date, type, odometer, amount, description, driver_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+        [vehicleId, body.date || today(), type, odo, r2(num(body.amount)), body.description || null, body.driverId ? int(body.driverId) : user.id, user.id], c);
+      if (odo > 0) await c.query("UPDATE vehicles SET odometer = GREATEST(odometer, $1) WHERE id=$2", [odo, vehicleId]);
+      return { id: log.id };
+    },
+  },
   "production.issue": {
     perm: "inventory.update",
     run: async ({ c, user, body }) => {

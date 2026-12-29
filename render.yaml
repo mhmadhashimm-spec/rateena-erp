@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     buildCommand: npm ci && npm run build
-    startCommand: node scripts/migrate-proforma.mjs && node scripts/migrate-branches.mjs && node scripts/migrate-fx.mjs && node scripts/migrate-workshop.mjs && node scripts/migrate-credit.mjs && npx next start -p $PORT
+    startCommand: node scripts/migrate-proforma.mjs && node scripts/migrate-branches.mjs && node scripts/migrate-fx.mjs && node scripts/migrate-workshop.mjs && node scripts/migrate-credit.mjs && node scripts/migrate-imports.mjs && node scripts/migrate-periods.mjs && node scripts/migrate-fleet.mjs && npx next start -p $PORT
     healthCheckPath: /api/health
     envVars:
       - key: RATEENA_PRODUCTION

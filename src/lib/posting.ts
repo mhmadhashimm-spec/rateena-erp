@@ -26,6 +26,10 @@ export async function postEntry(c: Db, o: { date?: string; description: string; 
     const ex = await q1("SELECT id FROM journal_entries WHERE source_type = $1 AND source_id = $2", [o.sourceType, o.sourceId], c);
     if (ex) return ex.id;
   }
+  // Period closing: refuse postings into a closed accounting period.
+  const entryDate = o.date ?? today();
+  const closedPeriod = await q1("SELECT period_key FROM accounting_periods WHERE status='closed' AND $1::date BETWEEN start_date AND end_date", [entryDate], c).catch(() => null);
+  if (closedPeriod) throw new ApiError(409, `Accounting period ${closedPeriod.periodKey} is closed — postings into it are blocked`, "period_closed");
   const lines = o.lines.filter((l) => num(l.debit) > 0.0001 || num(l.credit) > 0.0001);
   const dr = r2(lines.reduce((s, l) => s + num(l.debit), 0));
   const cr = r2(lines.reduce((s, l) => s + num(l.credit), 0));

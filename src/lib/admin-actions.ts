@@ -101,6 +101,19 @@ export function listBackups() {
     return { name: f, size: s.size, createdAt: s.mtime.toISOString() };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
+export function pruneBackups(retentionDays: number) {
+  if (!fs.existsSync(BACKUP_DIR)) return 0;
+  const cutoff = Date.now() - retentionDays * 24 * 3600_000;
+  let removed = 0;
+  for (const f of fs.readdirSync(BACKUP_DIR)) {
+    if (!f.endsWith(".sql")) continue;
+    const full = path.join(BACKUP_DIR, f);
+    try {
+      if (fs.statSync(full).mtimeMs < cutoff) { fs.unlinkSync(full); removed++; }
+    } catch { /* ignore */ }
+  }
+  return removed;
+}
 export const backupPath = (name: string) => {
   if (!/^[\w.-]+\.sql$/.test(name)) throw bad("Invalid backup name");
   return path.join(BACKUP_DIR, name);
@@ -185,8 +198,8 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
   "settings.save": {
     perm: "admin.update",
     run: async ({ c, body }) => {
-      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "work_start"];
-      const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "aed_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days"];
+      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days", "work_start"];
+      const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "aed_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days"];
       for (const [k, v] of Object.entries(body.values ?? {})) {
         if (!allowed.includes(k)) continue;
         const val = numeric.includes(k) ? Number(v) : String(v);

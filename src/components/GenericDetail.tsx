@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { useApp } from "@/components/i18n";
 import { Icon } from "@/components/icons";
 import { RES, resPerm } from "@/lib/resources";
-import { act, Badge, call, Confirm, ErrorBox, Loading, Modal, PageHeader, Stat, Tabs, useFetch, useRun, Empty } from "@/components/ui";
+import { act, Badge, call, Confirm, ErrorBox, Field, Loading, Modal, PageHeader, Stat, Tabs, useFetch, useRun, Empty } from "@/components/ui";
 import { Cell, ResourceList } from "@/components/ResourceList";
 import { ResourceForm } from "@/components/FormFields";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
@@ -40,6 +40,7 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const [modal, setModal] = useState<string | null>(null);
+  const [vehLog, setVehLog] = useState({ type: "fuel", date: "", odometer: "", amount: "", description: "" });
   const stats = useFetch(["customers", "suppliers", "products"].includes(resource) ? `/api/stats/${resource}/${id}` : null);
   if (error) return <ErrorBox msg={error} retry={reload} />;
   if (loading && !data) return <Loading />;
@@ -62,6 +63,10 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
   }
   if (resource === "maintenance_requests" && can("maintenance.update")) B("part", <><Icon name="PackagePlus" size={15} />{t("Issue spare part", "صرف قطعة غيار")}</>, () => setModal("part"));
   if (resource === "products" && can("inventory.create")) B("mv", <><Icon name="ArrowLeftRight" size={15} />{t("Stock movement", "حركة مخزون")}</>, () => setModal("mv"), "btn-primary");
+  if (resource === "import_costs" && row.status === "draft" && can("procurement.update")) B("impost", t("Post & allocate to stock", "ترحيل وتوزيع على المخزون"), async () => { if (await run(() => act("importCost.post", { id }), t("Import cost posted & allocated", "تم ترحيل تكلفة الاستيراد وتوزيعها"))) reload(); }, "btn-primary");
+  if (resource === "accounting_periods" && row.status === "open" && can("finance.approve")) B("pclose", t("Close period", "إغلاق الفترة"), async () => { if (await run(() => act("period.close", { id }), t("Period closed", "تم إغلاق الفترة"))) reload(); }, "btn-primary");
+  if (resource === "accounting_periods" && row.status === "closed" && can("admin.update")) B("preopen", t("Reopen period", "فتح الفترة"), async () => { if (await run(() => act("period.reopen", { id }), t("Period reopened", "تم فتح الفترة"))) reload(); });
+  if (resource === "vehicles" && can("fleet.create")) B("vlog", <><Icon name="Plus" size={15} />{t("Add log entry", "إضافة سجل")}</>, () => setModal("vlog"), "btn-primary");
 
   const tabs = [{ key: "details", label: t("Details", "التفاصيل") }, ...(r.related ?? []).filter((x) => can(resPerm(RES[x.resource], "read"))).map((x) => ({ key: x.resource, label: l(x.title) })),
     ...(r.docs && can("documents.read") ? [{ key: "docs", label: t("Documents", "المستندات") }] : []), { key: "history", label: t("History", "السجل") }];
@@ -96,6 +101,26 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
       {modal === "pay" && <PaymentModal open onClose={() => setModal(null)} direction="out" target={{ id, number: row.number, outstanding: Math.round((row.total - row.paidAmount) * 100) / 100 }} onDone={reload} />}
       {modal === "part" && <PartModal open onClose={() => setModal(null)} action="maintenance.part" id={id} title={t("Issue spare part", "صرف قطعة غيار")} onDone={reload} />}
       {modal === "mv" && <StockMoveModal open onClose={() => setModal(null)} defaults={{ productId: id }} onDone={reload} />}
+      {modal === "vlog" && (
+        <Modal open onClose={() => setModal(null)} title={t("Add vehicle log", "إضافة سجل سيارة")}
+          footer={<><button className="btn" onClick={() => setModal(null)}>{t("Cancel", "إلغاء")}</button>
+            <button className="btn btn-primary" onClick={async () => {
+              const x = await run(() => act("vehicle.addLog", { vehicleId: id, type: vehLog.type, date: vehLog.date || undefined, odometer: Number(vehLog.odometer) || 0, amount: Number(vehLog.amount) || 0, description: vehLog.description || undefined }), t("Log added", "تمت إضافة السجل"));
+              if (x) { setModal(null); setVehLog({ type: "fuel", date: "", odometer: "", amount: "", description: "" }); reload(); }
+            }}>{t("Save log", "حفظ السجل")}</button></>}>
+          <div className="space-y-3">
+            <Field label={t("Type", "النوع")}><select className="inp" value={vehLog.type} onChange={(e) => setVehLog({ ...vehLog, type: e.target.value })}>
+              <option value="fuel">{t("Fuel", "وقود")}</option><option value="trip">{t("Trip", "رحلة")}</option><option value="maintenance">{t("Maintenance", "صيانة")}</option><option value="repair">{t("Repair", "إصلاح")}</option><option value="inspection">{t("Inspection", "فحص")}</option>
+            </select></Field>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field label={t("Date", "التاريخ")}><input className="inp" type="date" value={vehLog.date} onChange={(e) => setVehLog({ ...vehLog, date: e.target.value })} /></Field>
+              <Field label={t("Odometer (km)", "عداد الكيلومترات")}><input className="inp" type="number" step="any" min="0" value={vehLog.odometer} onChange={(e) => setVehLog({ ...vehLog, odometer: e.target.value })} /></Field>
+              <Field label={t("Amount", "المبلغ")}><input className="inp" type="number" step="any" min="0" value={vehLog.amount} onChange={(e) => setVehLog({ ...vehLog, amount: e.target.value })} /></Field>
+            </div>
+            <Field label={t("Description", "الوصف")}><input className="inp" value={vehLog.description} onChange={(e) => setVehLog({ ...vehLog, description: e.target.value })} /></Field>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

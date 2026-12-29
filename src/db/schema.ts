@@ -780,6 +780,66 @@ export const purchaseOrders = pgTable("purchase_orders", {
   createdAt: created(),
 });
 
+export const importCosts = pgTable("import_costs", {
+  id: serial("id").primaryKey(),
+  number: text("number").notNull().unique(),
+  purchaseOrderId: integer("purchase_order_id").notNull().references(() => purchaseOrders.id),
+  description: text("description").notNull(),
+  amount: money("amount"),
+  accountId: integer("account_id").references(() => accounts.id),
+  costDate: d("cost_date").notNull(),
+  status: text("status").notNull().default("draft"),
+  allocatedTotal: money("allocated_total"),
+  notes: text("notes"),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: created(),
+});
+
+export const accountingPeriods = pgTable("accounting_periods", {
+  id: serial("id").primaryKey(),
+  periodKey: text("period_key").notNull().unique(),
+  startDate: d("start_date").notNull(),
+  endDate: d("end_date").notNull(),
+  status: text("status").notNull().default("open"),
+  closedBy: integer("closed_by").references(() => users.id),
+  closedAt: ts("closed_at"),
+  notes: text("notes"),
+  createdAt: created(),
+});
+
+export const vehicles = pgTable("vehicles", {
+  id: serial("id").primaryKey(),
+  plate: text("plate").notNull().unique(),
+  make: text("make"),
+  model: text("model"),
+  year: integer("year"),
+  type: text("type").notNull().default("car"),
+  status: text("status").notNull().default("active"),
+  fuelType: text("fuel_type"),
+  driverId: integer("driver_id").references(() => users.id),
+  branchId: integer("branch_id").references(() => branches.id),
+  odometer: qty("odometer"),
+  insuranceExpiry: d("insurance_expiry"),
+  registrationExpiry: d("registration_expiry"),
+  purchaseDate: d("purchase_date"),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: created(),
+});
+
+export const vehicleLogs = pgTable("vehicle_logs", {
+  id: serial("id").primaryKey(),
+  vehicleId: integer("vehicle_id").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  logDate: d("log_date").notNull(),
+  type: text("type").notNull(),
+  odometer: qty("odometer"),
+  amount: money("amount"),
+  description: text("description"),
+  driverId: integer("driver_id").references(() => users.id),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: created(),
+});
+
 export const purchaseLines = pgTable("purchase_lines", {
   id: serial("id").primaryKey(),
   docType: text("doc_type").notNull(),

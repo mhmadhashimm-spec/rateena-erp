@@ -203,10 +203,45 @@ export async function runAutomation(force = false) {
         await push("customers_credit", 1);
       }
     }
+    // 17. vehicle insurance / registration expiring within 30 days (branch-scoped fleet team)
+    const day30 = new Date(new Date(`${day}T00:00:00Z`).getTime() + 30 * 864e5).toISOString().slice(0, 10);
+    const d10 = (x: any) => (x ? String(x).slice(0, 10) : "");
+    for (const v of await q(`SELECT id, plate, insurance_expiry, registration_expiry, branch_id FROM vehicles
+        WHERE is_active AND status='active' AND ((insurance_expiry BETWEEN CURRENT_DATE AND CURRENT_DATE + interval '30 days') OR (registration_expiry BETWEEN CURRENT_DATE AND CURRENT_DATE + interval '30 days'))`, [], c)) {
+      const ins = d10(v.insuranceExpiry), reg = d10(v.registrationExpiry);
+      if (ins && ins >= day && ins <= day30) {
+        await notifyUsers(c, { permission: "fleet.update", branchId: v.branchId ?? undefined, type: "vehicle_insurance", severity: "warning",
+          title: `Vehicle ${v.plate} insurance expires ${ins}`, titleAr: `تأمين السيارة ${v.plate} ينتهي في ${ins}`,
+          link: `/r/vehicles/${v.id}`, dedupe: `veh-ins:${v.id}:${ins}` });
+        await push("vehicles_insurance", 1);
+      }
+      if (reg && reg >= day && reg <= day30) {
+        await notifyUsers(c, { permission: "fleet.update", branchId: v.branchId ?? undefined, type: "vehicle_registration", severity: "warning",
+          title: `Vehicle ${v.plate} registration expires ${reg}`, titleAr: `ترخيص السيارة ${v.plate} ينتهي في ${reg}`,
+          link: `/r/vehicles/${v.id}`, dedupe: `veh-reg:${v.id}:${reg}` });
+        await push("vehicles_registration", 1);
+      }
+    }
     await c.query("UPDATE contracts SET status='expired' WHERE status='active' AND end_date < CURRENT_DATE");
     await c.query("UPDATE quotes SET status='expired' WHERE status IN ('sent','approved') AND valid_until < CURRENT_DATE");
     await c.query(`INSERT INTO settings (key, value) VALUES ('automation_last_run', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify(Date.now())]);
   });
   void pool; void q1;
+  // Daily automatic backup (piggybacks on automation runs triggered by app activity).
+  try {
+    const lastB = num(await getSetting("backup_auto_last", 0));
+    if (Date.now() - lastB > 24 * 3600_000) {
+      const { createBackup } = await import("@/lib/admin-actions");
+      const info = await createBackup("auto");
+      const retDays = num(await getSetting("backup_retention_days", 30)) || 30;
+      const { pruneBackups } = await import("@/lib/admin-actions");
+      pruneBackups(retDays);
+      await pool.query("INSERT INTO settings (key, value) VALUES ('backup_auto_last', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(Date.now())]);
+      counts.backup = 1;
+      void info;
+    }
+  } catch (e) {
+    console.error("[automation] auto-backup failed:", e instanceof Error ? e.message : String(e));
+  }
   return { ok: true, counts };
 }
