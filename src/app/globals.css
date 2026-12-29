@@ -368,4 +368,6 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
   .tbl th { background: #e9f4e2 !important; color: #14532d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tbl tbody tr:nth-child(even) td { background: #f7faf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tbl td, .tbl th { border-color: #dedede !important; }
+  .doc-print-tbl th { padding: 8px 10px; font-size: 12px; }
+  .doc-print-tbl td { padding: 9px 10px; font-size: 12.5px; }
 }

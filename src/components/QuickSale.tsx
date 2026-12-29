@@ -17,15 +17,17 @@ const emptyLine = (): QLine => ({ productId: null, description: "", quantity: 1,
  * issues it, records full payment and issues stock with serials.
  */
 export function QuickSale() {
-  const { t, money, user, fxRate, aedRate, currency } = useApp();
+  const { t, money, user, fxRate, aedRate, fxBasis, currency } = useApp();
   // Convert a product price (entered in its own currency) into document currency at today's board rate.
+  // Pricing basis: "per" = product's own currency rate; "USD"/"AED" = single chosen basis rate.
   const conv = (amt: any, pc?: string | null) => {
     const a = Number(amt) || 0;
     const pcu = (pc || currency || "USD").toUpperCase();
     const dcu = (currency || "USD").toUpperCase();
     if (pcu === dcu) return r2(a);
     const rate = (c: string) => (c === "SDG" ? 1 : c === "USD" ? fxRate : c === "AED" ? aedRate : 0);
-    const t1 = rate(pcu), t2 = rate(dcu);
+    const t1 = pcu === "SDG" ? 1 : fxBasis === "USD" ? fxRate : fxBasis === "AED" ? aedRate : rate(pcu);
+    const t2 = rate(dcu);
     return !t1 || !t2 ? r2(a) : r2(a * (t1 / t2));
   };
   const { run, busy } = useRun();

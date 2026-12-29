@@ -15,15 +15,17 @@ import { q1, num, type Db } from "@/lib/sql";
  * ratio over the list price), and product prices are always displayed
  * converted at today's rate (ResourceList Cell).
  */
-export interface FxRates { usd: number; aed: number; doc: string }
+export interface FxRates { usd: number; aed: number; doc: string; basis: string }
 
 export async function getFxRates(c: Db): Promise<FxRates> {
-  const [u, a, cur] = await Promise.all([
+  const [u, a, cur, bas] = await Promise.all([
     q1("SELECT value FROM settings WHERE key='usd_rate_sdg'", [], c),
     q1("SELECT value FROM settings WHERE key='aed_rate_sdg'", [], c),
     q1("SELECT value FROM settings WHERE key='currency'", [], c),
+    q1("SELECT value FROM settings WHERE key='fx_basis'", [], c),
   ]);
-  return { usd: num(u?.value), aed: num(a?.value), doc: String(cur?.value ?? "USD").toUpperCase() };
+  const basis = String(bas?.value ?? "per").toUpperCase();
+  return { usd: num(u?.value), aed: num(a?.value), doc: String(cur?.value ?? "USD").toUpperCase(), basis: ["USD", "AED"].includes(basis) ? basis : "per" };
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

@@ -56,7 +56,7 @@ export async function resolveLoginBranch(c: Db, userRow: any, requested: unknown
     if (!b || !b.isActive) throw new ApiError(404, "Selected branch not found", "branch_not_found");
     if (home != null && reqId !== home && !isHqRole(userRow.roleKey)) {
       const hb = await branchById(c, home);
-      throw new ApiError(403, `This account belongs to the ${hb?.nameAr ?? hb?.name ?? "home"} branch. Please choose it at sign-in.`, "branch_mismatch");
+      throw new ApiError(403, `هذا الحساب مرتبط بفرع «${hb?.nameAr ?? hb?.name ?? ""}» فقط — اختر فرعك عند تسجيل الدخول`, "branch_mismatch");
     }
     return reqId;
   }

@@ -19,7 +19,7 @@ type Line = { productId: number | null; description: string; quantity: any; unit
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lines: Line[]; setLines: (l: Line[]) => void }) {
-  const { t, n, money, user, fxRate, aedRate, currency } = useApp();
+  const { t, n, money, user, fxRate, aedRate, fxBasis, currency } = useApp();
   // Convert a product price (entered in its own currency) into document currency at today's board rate.
   const conv = (amt: any, pc?: string | null) => {
     const a = Number(amt) || 0;
@@ -27,7 +27,7 @@ function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lin
     const dcu = (currency || "USD").toUpperCase();
     if (pcu === dcu) return r2(a);
     const rate = (c: string) => (c === "SDG" ? 1 : c === "USD" ? fxRate : c === "AED" ? aedRate : 0);
-    const t1 = rate(pcu), t2 = rate(dcu);
+    const t1 = pcu === "SDG" ? 1 : fxBasis === "USD" ? fxRate : fxBasis === "AED" ? aedRate : rate(pcu), t2 = rate(dcu);
     return !t1 || !t2 ? r2(a) : r2(a * (t1 / t2));
   };
   const upd = (i: number, p: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
@@ -59,7 +59,6 @@ function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lin
               <td><input className="inp" type="number" step="any" min="0" value={l.quantity} onChange={(e) => upd(i, { quantity: e.target.value })} /></td>
               <td><input className="inp" type="number" step="any" min="0" value={l.unitPrice} onChange={(e) => upd(i, { unitPrice: e.target.value })} />
                 {band(l) && <div className={`text-[11px] mt-1 leading-snug ${band(l)!.bad ? "text-bad font-semibold" : "text-muted"}`}>{t("List", "الأساسي")}: {money(band(l)!.list)} · {t("Your max", "حدك الأعلى")}: {money(band(l)!.cap)}</div>}
-                {l.priceCurrency && l.priceCurrency.toUpperCase() !== currency.toUpperCase() && l.origPrice != null && <div className="text-[11px] mt-1 leading-snug text-muted">{t("Entered", "مدخل بـ")} {n(Number(l.origPrice), 2)} {l.priceCurrency} → {money(l.unitPrice)} ({t("at today's rate", "بسعر اليوم")})</div>}
               </td>
               {kind === "sales" && <td><input className="inp" type="number" step="any" min="0" max="100" value={l.discountPct ?? 0} onChange={(e) => upd(i, { discountPct: e.target.value })} /></td>}
               <td className="num font-semibold">{n(r2(Number(l.quantity) * Number(l.unitPrice) * (1 - Number(l.discountPct ?? 0) / 100)) || 0, 2)}</td>
@@ -130,7 +129,7 @@ function ReceiveModal({ po, lines, onClose, onDone }: { po: any; lines: Line[]; 
 export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; resource: string; id: number }) {
   const r = RES[resource];
   const docType = DOCTYPE[resource];
-  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, companyAddress, currency, fxRate, aedRate } = useApp();
+  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, companyAddress, currency, fxRate, aedRate, fxBasis } = useApp();
   const router = useRouter();
   const { run, busy } = useRun();
   const { data, error, loading, reload } = useFetch(`/api/r/${resource}/${id}`);
@@ -162,7 +161,8 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
       const pc = String(x.priceCurrency ?? "").toUpperCase();
       if (!isEd || !x.productId || !pc || pc === dcu) return base;
       const raw = kind === "sales" ? Number(x.salePrice) : Number(x.costPrice);
-      const t1 = rateOf(pc), t2 = rateOf(dcu);
+      const t1 = pc === "SDG" ? 1 : fxBasis === "USD" ? fxRate : fxBasis === "AED" ? aedRate : rateOf(pc);
+      const t2 = rateOf(dcu);
       const oldList = Number(x.listPrice);
       if (!(raw > 0) || !t1 || !t2 || !(oldList > 0)) return base;
       const newList = r2(raw * (t1 / t2));
@@ -248,6 +248,9 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const printDue = row.dueDate || row.validUntil || "";
   const printDueLabel = resource === "invoices" ? t("Due date", "تاريخ الاستحقاق") : t("Valid until", "صالح حتى");
   const printTotal = Number(row.total) || 0;
+  const showPrintDisc = (lines.data?.rows ?? []).some((x: any) => Number(x.discountPct) > 0);
+  const printNotes = String(row.notes ?? "").replace(/\[[A-Z0-9]+\]\s*/g, "").trim();
+  const billName = row.walkinName || (String(partyRow?.code ?? "").startsWith("WALKIN") ? t("Cash customer", "عميل نقدي") : partyRow?.name || partyName);
   const tabs = [{ key: "lines", label: t("Line items", "البنود") }, { key: "details", label: t("Details", "التفاصيل") },
     ...(resource === "invoices" ? [{ key: "payments", label: t("Payments", "المدفوعات") }] : []),
     ...(resource === "purchase_requests" ? [{ key: "compare", label: t("Compare quotes", "مقارنة العروض") }] : []),
@@ -266,41 +269,31 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
           {t("Preliminary document — not a tax invoice and not posted to the ledger. Use the final invoice for accounting.", "مستند مبدئي — ليست فاتورة ضريبية ولا تُقيَّد محاسبيًا. للقيود المحاسبية استخدم الفاتورة النهائية.")}
         </div>
       )}
-      <div className="hidden print:block mb-4">
-        <div className="flex items-start justify-between gap-4 border-b-4 border-[#248a18] pb-3">
-          <div className="flex items-center gap-3">
-            <img src="/brand/rateena-logo.png" alt="Rateena" className="h-16 w-16 object-contain rounded-lg bg-[#060708] p-1" />
+      <div className="hidden print:block mb-5">
+        <div className="flex items-start justify-between gap-6 border-b-[3px] border-[#248a18] pb-4">
+          <div className="flex items-start gap-3">
+            <img src="/brand/rateena-logo.png" alt="Rateena" className="h-14 w-14 object-contain rounded-lg bg-[#060708] p-1" />
             <div>
-              <div className="text-[22px] font-extrabold leading-tight">{trading || company}</div>
-              <div className="text-[12px] text-neutral-600">{company}</div>
-              {(companyPhone || companyEmail || companyWebsite) ? <div className="text-[12px] text-neutral-500">{[companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div> : null}
+              <div className="text-[19px] font-extrabold leading-tight">{trading || company}</div>
+              {companyAddress && <div className="text-[11.5px] text-neutral-600 leading-snug mt-0.5">{companyAddress}</div>}
+              {(companyPhone || companyEmail || companyWebsite) ? <div className="text-[11.5px] text-neutral-500 mt-0.5" dir="auto">{[companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div> : null}
             </div>
           </div>
           <div className="text-end shrink-0">
-            <div className="text-[25px] font-extrabold leading-tight text-[#1d7313]">{ptAr}</div>
-            <div className="text-[11px] tracking-[.22em] uppercase text-neutral-500" dir="ltr">{ptEn}</div>
-            <div className="mt-1.5 text-[12.5px] space-y-0.5 border border-neutral-300 rounded-md px-3 py-1.5 inline-block text-start">
-              <div>{t("Doc. No.", "رقم المستند")}: <b className="tabular-nums">{row.number}</b></div>
-              {printDate && <div>{t("Date", "التاريخ")}: <b className="tabular-nums">{printDate}</b></div>}
-              {printDue && <div>{printDueLabel}: <b className="tabular-nums">{printDue}</b></div>}
-              <div>{t("Status", "الحالة")}: <Badge v={status} /></div>
-              {data.refs?.salesRepId?.[row.salesRepId] && <div>{t("Prepared by", "أعدّها")}: {data.refs.salesRepId[row.salesRepId]}</div>}
+            <div className="text-[23px] font-extrabold leading-tight text-[#1d7313]">{ptAr}</div>
+            <div className="text-[11px] tracking-[.18em] uppercase text-neutral-500" dir="ltr">{ptEn}</div>
+            <div className="mt-2 text-[12px] space-y-0.5 text-neutral-700">
+              <div><span className="text-neutral-500">{t("Doc. No.", "رقم المستند")}:</span> <b className="tabular-nums" dir="ltr">#{row.number}</b></div>
+              {printDate && <div><span className="text-neutral-500">{t("Date", "التاريخ")}:</span> <b className="tabular-nums">{printDate}</b></div>}
+              {printDue && <div><span className="text-neutral-500">{printDueLabel}:</span> <b className="tabular-nums">{printDue}</b></div>}
             </div>
           </div>
         </div>
-        <div className="flex items-start justify-between gap-6 mt-3">
-          <div className="border border-neutral-300 rounded-md px-3 py-2 text-[12.5px] leading-relaxed max-w-[46%]">
-            <div className="text-[11px] font-bold text-neutral-500">{t("From", "من")} — {trading || company}</div>
-            {companyAddress && <div>{companyAddress}</div>}
-            {[companyPhone, companyEmail].filter(Boolean).length > 0 && <div className="text-neutral-600">{[companyPhone, companyEmail].filter(Boolean).join(" · ")}</div>}
-          </div>
-          <div className="border border-neutral-300 rounded-md px-3 py-2 text-[12.5px] leading-relaxed text-end max-w-[46%]">
-            <div className="text-[11px] font-bold text-neutral-500">{kind === "purchase" ? t("Supplier", "المورد") : t("Billed to", "فاتورة إلى")}</div>
-            <div className="text-[15px] font-bold">{partyRow?.name || partyName}</div>
-            {partyRow?.code && <div className="text-neutral-500 tabular-nums">{partyRow.code}</div>}
-            {[partyRow?.address, partyRow?.city].filter(Boolean).length > 0 && <div className="text-neutral-600">{[partyRow.address, partyRow.city].filter(Boolean).join(" · ")}</div>}
-            {[partyRow?.phone, partyRow?.email].filter(Boolean).length > 0 && <div className="text-neutral-600">{[partyRow.phone, partyRow.email].filter(Boolean).join(" · ")}</div>}
-          </div>
+        <div className="mt-4 max-w-[60%]">
+          <div className="text-[11px] font-bold text-neutral-400">{kind === "purchase" ? t("Supplier", "المورد") : t("Bill to", "العميل")}</div>
+          <div className="text-[15px] font-extrabold mt-0.5">{billName}</div>
+          {!row.walkinName && [partyRow?.address, partyRow?.city].filter(Boolean).length > 0 && <div className="text-[12px] text-neutral-600 leading-snug">{[partyRow.address, partyRow.city].filter(Boolean).join(" · ")}</div>}
+          {(row.walkinName ? row.walkinPhone : (partyRow?.phone || partyRow?.email)) && <div className="text-[12px] text-neutral-600" dir="auto">{row.walkinName ? row.walkinPhone : [partyRow?.phone, partyRow?.email].filter(Boolean).join(" · ")}</div>}
         </div>
         {resource === "proforma_invoices" && (
           <div className="mt-3 border-2 border-dashed border-[#248a18] bg-[#eef7e9] px-3 py-2 text-center" style={{ printColorAdjust: "exact" }}>
@@ -315,11 +308,8 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
       <div className="no-print"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
       {tab === "lines" && (
         <div className="grid xl:grid-cols-[1fr_320px] print:grid-cols-1 gap-4 items-start">
-          <div className="card card-pad anim-up">
-            {editable && canUpdate ? <>
-              <div className="text-[12px] text-muted mb-3 leading-relaxed">{t("Product lines priced in USD/AED are repriced at today's board rate below. Change the rates any time from Administration → Exchange rates today; issued documents stay unchanged.", "بنود المنتجات المسعّرة بالدولار/الدرهم أُعيد تسعيرها بسعر اليوم أدناه. غيّر الأسعار في أي وقت من الإدارة ← أسعار العملات اليوم؛ والمستندات الصادرة تبقى كما هي.")} <Link href="/admin/fx" className="font-semibold text-sun-600 hover:underline">{t("Edit today's rates", "تعديل أسعار اليوم")}</Link></div>
-              <LineEditor kind={kind} lines={draft} setLines={setDraft} />
-            </> : (
+          <div className="card card-pad anim-up print:hidden">
+            {editable && canUpdate ? <LineEditor kind={kind} lines={draft} setLines={setDraft} /> : (
               <div className="overflow-x-auto"><table className="tbl"><thead><tr><th className="num">#</th><th>{t("Description", "الوصف")}</th><th className="num">{t("Qty", "الكمية")}</th><th className="num">{t("Unit price", "سعر الوحدة")}</th>{kind === "sales" && <th className="num">{t("Disc. %", "خصم %")}</th>}{resource === "purchase_orders" && <th className="num">{t("Received", "المستلم")}</th>}<th className="num">{t("Total", "الإجمالي")}</th></tr></thead>
                 <tbody>{lines.data.rows.map((x: any, i: number) => <tr key={x.id}><td className="num">{i + 1}</td><td>{x.description}</td><td className="num">{x.quantity}</td><td className="num">{money(x.unitPrice)}</td>{kind === "sales" && <td className="num">{x.discountPct}</td>}{resource === "purchase_orders" && <td className="num">{x.receivedQty}</td>}<td className="num font-semibold">{money(x.lineTotal)}</td></tr>)}</tbody></table>
                 {!lines.data.rows.length && <Empty />}</div>
@@ -335,32 +325,51 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
           </div>
         </div>
       )}
-      {tab === "lines" && !editable && (
-        <div className="hidden print:block mt-5">
-          <div className="flex justify-end">
-            <div className="w-[340px] text-[13px] border border-neutral-300 rounded-md overflow-hidden">
-              <div className="flex justify-between px-3 py-1.5"><span className="text-neutral-600">{t("Subtotal", "المجموع")}</span><b className="tabular-nums">{money(row.subtotal ?? row.total)}</b></div>
-              {kind === "sales" && Number(row.discountAmount) > 0 && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Discount", "الخصم")}</span><b className="tabular-nums">{money(row.discountAmount)}</b></div>}
-              {(kind === "sales" || docType === "order") && Number(row.taxAmount) > 0 && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Tax", "الضريبة")}{Number(row.taxRate) > 0 ? ` (${n(row.taxRate, Number(row.taxRate) % 1 ? 2 : 0)}%)` : ""}</span><b className="tabular-nums">{money(row.taxAmount)}</b></div>}
-              <div className="flex justify-between px-3 py-2 border-t-2 border-[#248a18] bg-[#e9f4e2] text-[15px]" style={{ printColorAdjust: "exact" }}><b>{t("Total", "الإجمالي")}</b><b className="tabular-nums">{money(row.total)}</b></div>
+            {tab === "lines" && (
+        <div className="hidden print:block">
+          <table className="tbl w-full doc-print-tbl" style={{ tableLayout: "fixed" }}>
+            <colgroup>
+              <col style={{ width: showPrintDisc ? "42%" : "46%" }} /><col style={{ width: "10%" }} /><col style={{ width: "20%" }} />
+              {showPrintDisc && <col style={{ width: "7%" }} />}
+              <col style={{ width: showPrintDisc ? "21%" : "24%" }} />
+            </colgroup>
+            <thead><tr>
+              <th>{t("Description", "الوصف")}</th>
+              <th className="num">{t("Qty", "الكمية")}</th>
+              <th className="num">{t("Unit price", "سعر الوحدة")}</th>
+              {showPrintDisc && <th className="num">{t("Disc. %", "خصم %")}</th>}
+              <th className="num">{t("Amount", "المبلغ")}</th>
+            </tr></thead>
+            <tbody>{lines.data.rows.map((x: any) => (
+              <tr key={x.id}>
+                <td>{x.description}</td>
+                <td className="num tabular-nums">{x.quantity}</td>
+                <td className="num tabular-nums">{money(x.unitPrice)}</td>
+                {showPrintDisc && <td className="num tabular-nums">{x.discountPct}</td>}
+                <td className="num tabular-nums font-semibold">{money(x.lineTotal)}</td>
+              </tr>))}
+            </tbody>
+          </table>
+          <div className="flex justify-between items-start gap-10 mt-5">
+            <div className="w-[330px] shrink-0 text-[12.5px]">
+              <div className="flex justify-between py-1"><span className="text-neutral-600">{t("Subtotal", "المجموع الفرعي")}</span><b className="tabular-nums">{money(row.subtotal ?? row.total)}</b></div>
+              {kind === "sales" && Number(row.discountAmount) > 0 && <div className="flex justify-between py-1"><span className="text-neutral-600">{t("Discount", "الخصم")}</span><b className="tabular-nums">− {money(row.discountAmount)}</b></div>}
+              {(kind === "sales" || docType === "order") && Number(row.taxAmount) > 0 && <div className="flex justify-between py-1"><span className="text-neutral-600">{t("Tax", "الضريبة")}{Number(row.taxRate) > 0 ? ` (${n(row.taxRate, Number(row.taxRate) % 1 ? 2 : 0)}%)` : ""}</span><b className="tabular-nums">{money(row.taxAmount)}</b></div>}
+              <div className="flex justify-between py-2 mt-1 border-t-2 border-[#248a18] text-[15px]"><b>{t("Total", "الإجمالي")}</b><b className="tabular-nums">{money(row.total)}</b></div>
               {resource === "invoices" && status !== "draft" && <>
-                <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Paid", "المدفوع")}</span><b className="tabular-nums text-[#248a18]">{money(row.paidAmount)}</b></div>
-                <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Outstanding", "المتبقي")}</span><b className="tabular-nums text-red-600">{money(outstanding)}</b></div>
+                <div className="flex justify-between py-1 border-t border-neutral-200"><span className="text-neutral-600">{t("Paid", "المدفوع")}</span><b className="tabular-nums text-[#248a18]">{money(row.paidAmount)}</b></div>
+                <div className="flex justify-between py-1"><span className="text-neutral-600">{t("Outstanding", "المتبقي")}</span><b className="tabular-nums text-red-600">{money(outstanding)}</b></div>
               </>}
             </div>
+            <div className="flex-1 text-[12px] text-neutral-600 leading-relaxed space-y-2.5 pt-1">
+              <div><b className="text-neutral-800">{t("Amount in words", "المبلغ بالحروف")}:</b> {amountInWords(printTotal, currency)}</div>
+              {printNotes && <div><b className="text-neutral-800">{t("Notes", "ملاحظات")}:</b> {printNotes}</div>}
+              {(row as any).terms && <div><b className="text-neutral-800">{t("Terms", "الشروط والأحكام")}:</b> {(row as any).terms}</div>}
+            </div>
           </div>
-          <div className="mt-4 border border-neutral-300 bg-neutral-50 px-3 py-2 text-[13px] leading-relaxed">
-            <b>{t("Amount in words", "المبلغ بالحروف")}:</b> {amountInWords(printTotal, currency)}
-          </div>
-          {row.notes ? <div className="mt-3 text-[12.5px]"><b>{t("Notes", "ملاحظات")}:</b> {row.notes}</div> : null}
-          <div className="mt-12 grid grid-cols-3 gap-10 text-center text-[12px] text-neutral-600">
-            <div><div className="border-t border-neutral-500 pt-1.5">{t("Customer signature", "توقيع العميل")}</div></div>
-            <div><div className="border-t border-neutral-500 pt-1.5">{t("Accountant", "المحاسب")}</div></div>
-            <div><div className="border-t border-neutral-500 pt-1.5">{t("Management", "الإدارة")}</div></div>
-          </div>
-          <div className="mt-8 border-t border-neutral-300 pt-2 text-center text-[11.5px] text-neutral-500">
-            <div>{[trading || company, companyAddress, companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div>
-            {kind === "sales" && <div className="mt-0.5 font-semibold">{t("Thank you for your business", "شكرًا لتعاملكم معنا")}</div>}
+          <div className="mt-10 border-t border-neutral-300 pt-2.5 flex items-center justify-between text-[11.5px] text-neutral-500">
+            <span>{[companyAddress, companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</span>
+            {kind === "sales" && <span className="font-semibold text-neutral-600">{t("Thank you for your business", "شكرًا لتعاملكم معنا")}</span>}
           </div>
         </div>
       )}

@@ -198,7 +198,7 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
   "settings.save": {
     perm: "admin.update",
     run: async ({ c, body }) => {
-      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days", "work_start"];
+      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "fx_basis", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days", "work_start"];
       const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "aed_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days"];
       for (const [k, v] of Object.entries(body.values ?? {})) {
         if (!allowed.includes(k)) continue;

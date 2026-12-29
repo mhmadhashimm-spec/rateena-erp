@@ -98,7 +98,7 @@ const SETTING_FIELDS: [string, string, string, string][] = [
 export function ExchangeRatesCard({ initial }: { initial: Record<string, any> }) {
   const { t, can, n } = useApp();
   const { run, busy } = useRun();
-  const [fx, setFx] = useState({ usd_rate_sdg: initial.usd_rate_sdg ?? "", aed_rate_sdg: initial.aed_rate_sdg ?? "", currency: initial.currency ?? "SDG" });
+  const [fx, setFx] = useState({ usd_rate_sdg: initial.usd_rate_sdg ?? "", aed_rate_sdg: initial.aed_rate_sdg ?? "", currency: initial.currency ?? "SDG", fx_basis: String(initial.fx_basis ?? "per").toUpperCase() });
   const set = (k: string, val: any) => setFx((p) => ({ ...p, [k]: val }));
   return (
     <div id="fx-rates" className="card card-pad max-w-3xl anim-up mb-4 scroll-mt-24" style={{ borderColor: "var(--green-border)", background: "var(--green-tint)" }}>
@@ -108,6 +108,17 @@ export function ExchangeRatesCard({ initial }: { initial: Record<string, any> })
         <Field label={t("USD rate today — 1 USD equals (SDG)", "سعر الدولار اليوم — 1 دولار = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={fx.usd_rate_sdg} onChange={(e) => set("usd_rate_sdg", e.target.value)} disabled={!can("admin.update")} /></Field>
         <Field label={t("AED rate today — 1 AED equals (SDG)", "سعر الدرهم اليوم — 1 درهم = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={fx.aed_rate_sdg} onChange={(e) => set("aed_rate_sdg", e.target.value)} disabled={!can("admin.update")} /></Field>
         <Field label={t("Currency code", "رمز العملة")}><input className="inp" value={fx.currency} onChange={(e) => set("currency", e.target.value)} disabled={!can("admin.update")} /></Field>
+      </div>
+      <div className="mt-4">
+        <Field label={t("Pricing basis for SDG prices", "أساس التسعير بالجنيه السوداني")}>
+          <div className="flex flex-wrap gap-2">
+            {([["per", t("Each product's own currency", "حسب عملة كل منتج")], ["USD", t("US dollar (USD)", "الدولار الأمريكي")], ["AED", t("UAE dirham (AED)", "الدرهم الإماراتي")]] as const).map(([val, label]) => (
+              <button key={val} type="button" disabled={!can("admin.update")} onClick={() => set("fx_basis", val)}
+                className={`px-3 py-1.5 rounded-lg border text-[13px] font-semibold transition ${fx.fx_basis === val ? "bg-[#248a18] text-white border-[#248a18]" : "bg-card border-line text-muted hover:text-txt"}`}>{label}</button>
+            ))}
+          </div>
+        </Field>
+        <p className="text-[11.5px] text-muted mt-1.5 leading-relaxed">{t("Choose how foreign product prices convert to SDG: per product currency (default), or price everything off today's dollar rate, or off today's dirham rate. Changing the basis reprices draft documents when opened; issued documents never change.", "اختر كيف تُحوَّل أسعار المنتجات الأجنبية إلى الجنيه: حسب عملة كل منتج (الافتراضي)، أو التسعير كله بسعر الدولار اليوم، أو بسعر الدرهم اليوم. تغيير الأساس يُعيد تسعير المسودات عند فتحها؛ والمستندات الصادرة لا تتغير أبدًا.")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3 mt-4">
         {Number(fx.usd_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 USD ≈ {n(Number(fx.usd_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}

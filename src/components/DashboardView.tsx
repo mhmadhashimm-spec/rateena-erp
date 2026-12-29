@@ -82,8 +82,10 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
   const profitSpark = (c.monthly ?? []).map((x: any) => (Number(x.revenue) || 0) - (Number(x.expenses) || 0));
   const cashSpark = (c.cashflow ?? []).map((x: any) => Number(x.inflow) || 0);
   const quick = ([
-    [t("New customer", "عميل جديد"), "/r/customers", "crm.create"],
+    [t("Quick cash sale", "بيع سريع نقدي"), "/quick-sale", "sales.create"],
+    [t("New invoice", "فاتورة جديدة"), "/r/invoices", "sales.create"],
     [t("New quotation", "عرض سعر جديد"), "/r/quotes", "sales.create"],
+    [t("New customer", "عميل جديد"), "/r/customers", "crm.create"],
     [t("New project", "مشروع جديد"), "/r/projects", "projects.create"],
     [t("Reports", "التقارير"), "/reports", null],
   ] as const).filter(([, , p]) => !p || can(p));
@@ -229,8 +231,8 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
       </div>
       {(quick.length > 0 || fxRate > 0 || aedRate > 0 || can("admin.update")) && (
         <div className="flex flex-wrap gap-2 mb-5 anim-up no-print">
-          {quick.map(([label, href]) => (
-            <Link key={href} href={href} className="btn btn-sm">
+          {quick.map(([label, href], qi) => (
+            <Link key={href} href={href} className={`btn btn-sm${qi === 0 ? " btn-primary" : ""}`}>
               <Icon name="Plus" size={14} className="text-sun-600" />{label}
             </Link>
           ))}
