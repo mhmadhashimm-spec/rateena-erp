@@ -146,17 +146,21 @@ export async function recalcPurchase(c: Db, docType: string, docId: number) {
   }
 }
 
-export async function notifyUsers(c: Db, opts: { userIds?: number[]; roles?: string[]; permission?: string; type: string; severity?: string; title: string; titleAr: string; body?: string; bodyAr?: string; link?: string; dedupe?: string }) {
+export async function notifyUsers(c: Db, opts: { userIds?: number[]; roles?: string[]; permission?: string; branchId?: number | null; type: string; severity?: string; title: string; titleAr: string; body?: string; bodyAr?: string; link?: string; dedupe?: string }) {
   const ids = new Set<number>(opts.userIds ?? []);
+  // Branch scoping for role/permission-derived recipients (explicit userIds always kept):
+  // branchId number → that branch + HQ (branch_id IS NULL); branchId null → HQ only; undefined → everyone.
+  const branchFilter = opts.branchId === undefined ? "" : opts.branchId === null ? " AND u.branch_id IS NULL" : " AND (u.branch_id = $2 OR u.branch_id IS NULL)";
+  const branchParams = (base: unknown[]) => (opts.branchId == null || opts.branchId === undefined ? base : [...base, opts.branchId]);
   if (opts.roles?.length) {
-    const rows = await q("SELECT id FROM users WHERE is_active AND role_key = ANY($1)", [opts.roles], c);
+    const rows = await q(`SELECT u.id FROM users u WHERE u.is_active AND u.role_key = ANY($1)${branchFilter.replaceAll("u.branch_id", "u.branch_id")}`, branchParams([opts.roles]), c);
     rows.forEach((r: any) => ids.add(r.id));
   }
   if (opts.permission) {
     const [mod, act] = opts.permission.split(".");
     const rows = await q(
       `SELECT u.id FROM users u JOIN roles r ON r.key = u.role_key
-        WHERE u.is_active AND ( (r.permissions ? '*' OR r.permissions ? $1 OR u.grants ? $1) AND NOT (u.denies ? $1) )`, [`${mod}.${act}`], c);
+        WHERE u.is_active AND ( (r.permissions ? '*' OR r.permissions ? $1 OR u.grants ? $1) AND NOT (u.denies ? $1) )${branchFilter}`, branchParams([`${mod}.${act}`]), c);
     rows.forEach((r: any) => ids.add(r.id));
   }
   for (const id of ids) {

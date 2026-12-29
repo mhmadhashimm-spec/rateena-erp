@@ -11,12 +11,27 @@ export function NotificationsPage() {
   const { t, lang, dt } = useApp();
   const { data, error, loading, reload } = useFetch("/api/notifications?limit=200&run=1");
   const { run } = useRun();
+  const [sev, setSev] = useState<"all" | "unread" | "critical" | "warning" | "info">("all");
+  const [q, setQ] = useState("");
+  const allRows: any[] = data?.rows ?? [];
+  const rows = allRows.filter((n: any) => {
+    if (sev === "unread" ? n.isRead : sev !== "all" && n.severity !== sev) return false;
+    const hay = `${n.title ?? ""} ${n.titleAr ?? ""} ${n.body ?? ""} ${n.bodyAr ?? ""}`.toLowerCase();
+    return !q || hay.includes(q.toLowerCase());
+  });
+  const count = (f: (n: any) => boolean) => allRows.filter(f).length;
   return (
     <>
-      <PageHeader title={t("Notifications", "الإشعارات")} subtitle={t("Automatic alerts: late projects, low stock, overdue invoices, expiring warranties, tasks, approvals and maintenance.", "تنبيهات تلقائية: المشاريع المتأخرة، المخزون، الفواتير، الضمانات، المهام، الموافقات والصيانة.")}
+      <PageHeader title={t("Notifications", "الإشعارات")} subtitle={t("Automatic alerts: late projects, low/negative stock per warehouse, overdue & due-soon invoices, supplier payments, expiring warranties, tasks, waiting approvals, production delays & shortages, overdue purchase orders and maintenance. Each alert goes to the responsible team in its branch.", "تنبيهات تلقائية: المشاريع المتأخرة، المخزون المنخفض/السالب لكل مستودع، الفواتير المستحقة والقريبة، دفعات الموردين، الضمانات، المهام، الموافقات المعلقة، تأخر التصنيع ونقص خاماته، تأخر أوامر الشراء والصيانة. كل تنبيه يصل للفريق المسؤول في فرعه.")}
         actions={<><button className="btn" onClick={async () => { await run(() => act("automation.run"), t("Alerts refreshed", "تم تحديث التنبيهات")); reload(); }}>↻ {t("Run checks now", "تشغيل الفحص الآن")}</button><button className="btn" onClick={async () => { await act("notification.read", { all: true }); reload(); }}>{t("Mark all read", "تحديد الكل كمقروء")}</button></>} />
-      {error ? <ErrorBox msg={error} retry={reload} /> : loading && !data ? <Loading /> : !data?.rows.length ? <div className="card"><Empty icon="Bell" text={t("No notifications", "لا توجد إشعارات")} /></div> : (
-        <div className="card divide-y divide-line anim-up">{data.rows.map((n: any) => (
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        {([["all", t("All", "الكل"), allRows.length], ["unread", t("Unread", "غير مقروء"), count((n) => !n.isRead)], ["critical", t("Critical", "حرجة"), count((n) => n.severity === "critical")], ["warning", t("Warnings", "تحذيرات"), count((n) => n.severity === "warning")], ["info", t("Info", "معلومات"), count((n) => n.severity === "info")]] as const).map(([k, label, c]) => (
+          <button key={k} className={`btn btn-sm ${sev === k ? "btn-primary" : ""}`} onClick={() => setSev(k)}>{label} ({c})</button>
+        ))}
+        <div className="flex-1 min-w-44"><input className="inp" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search notifications…", "بحث في الإشعارات…")} /></div>
+      </div>
+      {error ? <ErrorBox msg={error} retry={reload} /> : loading && !data ? <Loading /> : !rows.length ? <div className="card"><Empty icon="Bell" text={allRows.length ? t("No notifications match this filter", "لا توجد إشعارات مطابقة لهذا الفلتر") : t("No notifications", "لا توجد إشعارات")} /></div> : (
+        <div className="card divide-y divide-line anim-up">{rows.map((n: any) => (
           <div key={n.id} className={`flex gap-3 p-4 ${n.isRead ? "opacity-60" : ""}`}><i className={`mt-2 w-2.5 h-2.5 rounded-full shrink-0 ${SEV[n.severity] ?? "bg-info"}`} />
             <div className="flex-1 min-w-0"><div className="font-semibold">{lang === "ar" ? n.titleAr : n.title}</div>{(lang === "ar" ? n.bodyAr : n.body) && <div className="text-muted text-[13px]">{lang === "ar" ? n.bodyAr : n.body}</div>}<div className="text-xs text-muted mt-1">{dt(n.createdAt)}</div></div>
             {n.link && <Link className="btn btn-sm" href={n.link} onClick={() => act("notification.read", { id: n.id })}>{t("Open", "فتح")}</Link>}
