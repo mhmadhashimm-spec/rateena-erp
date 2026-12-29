@@ -51,6 +51,7 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
   const buttons: ReactNode[] = [];
   const B = (key: string, label: ReactNode, onClick: () => void, cls = "") => buttons.push(<button key={key} className={`btn btn-sm ${cls}`} onClick={onClick}>{label}</button>);
   if (resource === "leads" && !row.customerId && can("crm.create")) B("conv", t("Convert to customer", "تحويل إلى عميل"), async () => { const x = await run(() => act("lead.convert", { id }), t("Converted", "تم التحويل")); if (x) router.push(`/r/customers/${x.id}`); }, "btn-primary");
+  if (resource === "customers" && (can("finance.read") || can("sales.read") || can("crm.read"))) B("stmt", <><Icon name="FileText" size={15} />{t("Account statement", "كشف الحساب")}</>, () => router.push(`/customers/${id}`));
   if (["leads", "customers"].includes(resource) && can("crm.create")) B("msg", <><Icon name="Mail" size={15} />{t("Send message", "إرسال رسالة")}</>, () => setModal("msg"));
   if (resource === "expenses" && ["draft", "rejected"].includes(row.status) && can("finance.update")) B("sub", t("Submit for approval", "إرسال للاعتماد"), () => submit("expense"), "btn-primary");
   if (resource === "leave_requests" && ["draft", "rejected"].includes(row.status)) B("sub", t("Submit for approval", "إرسال للاعتماد"), () => submit("leave_request"), "btn-primary");

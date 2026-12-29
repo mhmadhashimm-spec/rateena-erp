@@ -15,5 +15,5 @@ export const GET = route(async ({ req, params, user, ip }) => {
     if (!can(user, "reports.export")) throw new ApiError(403, "No export permission", "forbidden");
     await audit(user, "export", "report", def.key, `Exported report ${def.title[0]}`, { from, to }, undefined, ip);
   }
-  return { key: def.key, title: def.title, from, to, dates: def.dates, ...(await def.run(from, to)) };
+  return { key: def.key, title: def.title, from, to, dates: def.dates, ...(await def.run(from, to, user)) };
 }, { perm: "reports.read" });

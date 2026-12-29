@@ -331,6 +331,8 @@ export const customers = pgTable("customers", {
   city: text("city"),
   country: text("country"),
   taxNumber: text("tax_number"),
+  creditLimit: money("credit_limit"),
+  creditDays: integer("credit_days").notNull().default(0),
   status: text("status").notNull().default("active"),
   branchId: integer("branch_id").references(() => branches.id),
   source: text("source"),

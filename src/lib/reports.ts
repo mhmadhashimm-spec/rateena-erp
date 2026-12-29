@@ -6,7 +6,7 @@ export interface Report {
   columns: Col[]; rows: Record<string, any>[]; summary?: { label: L2; value: number; type?: "money" | "number" | "percent" }[];
   chart?: { x: string; y: string[]; type: "bar" | "line" };
 }
-export interface ReportDef { key: string; mod: string; title: L2; desc: L2; dates: "range" | "asof" | "none"; run: (from: string, to: string) => Promise<Report> }
+export interface ReportDef { key: string; mod: string; title: L2; desc: L2; dates: "range" | "asof" | "none"; run: (from: string, to: string, user?: any) => Promise<Report> }
 
 const J = `FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id JOIN accounts a ON a.id=l.account_id`;
 const money = (key: string, en: string, ar: string): Col => ({ key, label: [en, ar], type: "money" });
@@ -122,11 +122,11 @@ export const REPORTS: ReportDef[] = [
   },
   {
     key: "ar_aging", mod: "finance", title: ["Accounts receivable aging", "أعمار الذمم المدينة"], desc: ["Outstanding customer invoices by age", "فواتير العملاء المستحقة حسب العمر"], dates: "none",
-    run: async () => aging("invoices", "customers", "customer_id", "issued','partial"),
+    run: async (_from, _to, user) => aging("invoices", "customers", "customer_id", "issued','partial", user),
   },
   {
     key: "ap_aging", mod: "finance", title: ["Accounts payable aging", "أعمار الذمم الدائنة"], desc: ["Outstanding supplier invoices by age", "فواتير الموردين المستحقة حسب العمر"], dates: "none",
-    run: async () => aging("supplier_invoices", "suppliers", "supplier_id", "posted','partial"),
+    run: async (_from, _to, user) => aging("supplier_invoices", "suppliers", "supplier_id", "posted','partial", user),
   },
   {
     key: "project_profitability", mod: "projects", title: ["Project profitability", "ربحية المشاريع"], desc: ["Revenue vs cost per project (from the ledger)", "الإيرادات مقابل التكاليف لكل مشروع (من دفتر الأستاذ)"], dates: "none",
@@ -251,7 +251,10 @@ export const REPORTS: ReportDef[] = [
   },
 ];
 
-async function aging(table: string, partyTable: string, partyCol: string, statuses: string): Promise<Report> {
+async function aging(table: string, partyTable: string, partyCol: string, statuses: string, user?: any): Promise<Report> {
+  // Branch users only see their own branch's documents (invoices carry branch_id; supplier invoices don't).
+  const scope = user ? (await import("@/lib/branch")).scopedBranchId(user) : null;
+  const branchFilter = scope != null && table === "invoices" ? ` AND i.branch_id = ${scope}` : "";
   const rows = await q(`SELECT p.code, p.name,
       COALESCE(SUM(CASE WHEN COALESCE(i.due_date, i.issue_date) >= CURRENT_DATE THEN i.total-i.paid_amount END),0) AS current,
       COALESCE(SUM(CASE WHEN CURRENT_DATE - COALESCE(i.due_date,i.issue_date) BETWEEN 1 AND 30 THEN i.total-i.paid_amount END),0) AS d30,
@@ -259,7 +262,7 @@ async function aging(table: string, partyTable: string, partyCol: string, status
       COALESCE(SUM(CASE WHEN CURRENT_DATE - COALESCE(i.due_date,i.issue_date) BETWEEN 61 AND 90 THEN i.total-i.paid_amount END),0) AS d90,
       COALESCE(SUM(CASE WHEN CURRENT_DATE - COALESCE(i.due_date,i.issue_date) > 90 THEN i.total-i.paid_amount END),0) AS d90plus,
       COALESCE(SUM(i.total-i.paid_amount),0) AS total
-    FROM ${table} i JOIN ${partyTable} p ON p.id=i.${partyCol} WHERE i.status IN ('${statuses}') GROUP BY p.id HAVING SUM(i.total-i.paid_amount) > 0.004 ORDER BY total DESC`);
+    FROM ${table} i JOIN ${partyTable} p ON p.id=i.${partyCol} WHERE i.status IN ('${statuses}')${branchFilter} GROUP BY p.id HAVING SUM(i.total-i.paid_amount) > 0.004 ORDER BY total DESC`);
   return { columns: [text("code", "Code", "الرمز"), text("name", "Name", "الاسم"), money("current", "Not due", "غير مستحق"), money("d30", "1–30", "1–30"), money("d60", "31–60", "31–60"), money("d90", "61–90", "61–90"), money("d90plus", "90+", "+90"), money("total", "Total", "الإجمالي")], rows,
     summary: [{ label: ["Total outstanding", "إجمالي المتبقي"], value: r2(rows.reduce((s: number, r: any) => s + num(r.total), 0)), type: "money" }] };
 }

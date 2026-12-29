@@ -176,6 +176,33 @@ export async function runAutomation(force = false) {
         link: `/approvals`, dedupe: `approval-age:${a.id}:${day.slice(0, 7)}` });
       await push("approvals_waiting", 1);
     }
+    // 16. customer credit: overdue debt and credit-limit usage (branch-scoped finance team)
+    for (const cr of await q(
+      `SELECT c.id AS cid, c.name, c.credit_limit, i.branch_id AS branch_id,
+              SUM(i.total - i.paid_amount) AS outstanding,
+              SUM(CASE WHEN i.due_date IS NOT NULL AND i.due_date < CURRENT_DATE THEN i.total - i.paid_amount ELSE 0 END) AS overdue
+         FROM invoices i JOIN customers c ON c.id = i.customer_id
+        WHERE i.status IN ('issued','partial') AND c.credit_limit > 0
+        GROUP BY c.id, i.branch_id
+       HAVING SUM(i.total - i.paid_amount) > 0.004`, [], c)) {
+      const overdueAmt = num(cr.overdue);
+      if (overdueAmt > 0.004) {
+        await notifyUsers(c, { permission: "finance.update", branchId: cr.branchId ?? undefined, type: "customer_overdue", severity: "warning",
+          title: `Customer overdue debt: ${cr.name}`, titleAr: `عميل عليه مديونية متأخرة: ${cr.name}`,
+          body: `Overdue ${overdueAmt.toFixed(2)} of ${num(cr.outstanding).toFixed(2)} outstanding`,
+          bodyAr: `المتأخر ${overdueAmt.toFixed(2)} من إجمالي مستحق ${num(cr.outstanding).toFixed(2)}`,
+          link: `/customers/${cr.cid}`, dedupe: `cust-overdue:${cr.cid}:${cr.branchId ?? 0}:${day.slice(0, 7)}` });
+        await push("customers_overdue", 1);
+      }
+      if (num(cr.creditLimit) > 0 && num(cr.outstanding) >= 0.9 * num(cr.creditLimit)) {
+        await notifyUsers(c, { permission: "finance.update", branchId: cr.branchId ?? undefined, type: "customer_credit", severity: "warning",
+          title: `Customer near credit limit: ${cr.name}`, titleAr: `عميل قارب حد الائتمان: ${cr.name}`,
+          body: `Outstanding ${num(cr.outstanding).toFixed(2)} of limit ${num(cr.creditLimit).toFixed(2)}`,
+          bodyAr: `المستحق ${num(cr.outstanding).toFixed(2)} من حد ${num(cr.creditLimit).toFixed(2)}`,
+          link: `/customers/${cr.cid}`, dedupe: `cust-credit:${cr.cid}:${cr.branchId ?? 0}:${day.slice(0, 7)}` });
+        await push("customers_credit", 1);
+      }
+    }
     await c.query("UPDATE contracts SET status='expired' WHERE status='active' AND end_date < CURRENT_DATE");
     await c.query("UPDATE quotes SET status='expired' WHERE status IN ('sent','approved') AND valid_until < CURRENT_DATE");
     await c.query(`INSERT INTO settings (key, value) VALUES ('automation_last_run', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify(Date.now())]);

@@ -53,6 +53,8 @@ export const RESOURCES: R[] = [
       txt("city", "City", "المدينة", { list: true }), txt("country", "Country", "الدولة"),
       R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
       txt("address", "Address", "العنوان", { wide: true }), txt("taxNumber", "Tax number", "الرقم الضريبي"),
+      mon("creditLimit", "Credit limit (0 = unlimited)", "حد الائتمان (0 = بدون حد)", { def: 0, list: true }),
+      nm("creditDays", "Payment terms (days, 0 = global default)", "مدة السداد (يوم، 0 = الافتراضي العام)", { def: 0, list: true }),
       S("source", "Source", "المصدر", ["website", "referral", "exhibition", "social", "walk_in", "other"]),
       userRef("assignedTo", "Account owner", "المسؤول عن العميل", { auto: "user" }),
       S("status", "Status", "الحالة", ["active", "inactive"], { def: "active", list: true, filter: true }),

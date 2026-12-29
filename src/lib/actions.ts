@@ -100,8 +100,23 @@ async function receiveSerials(c: PoolClient, productId: number, warehouseId: num
 }
 
 /** Posts the sales journal + commission for a draft invoice and marks it issued. Shared by invoice.issue and sale.quickCash. */
-async function issueInvoiceCore(c: PoolClient, user: { id: number }, inv: any) {
+async function issueInvoiceCore(c: PoolClient, user: { id: number; perms?: string[] }, inv: any, opts?: { skipCredit?: boolean }) {
   const total = num(inv.total), tax = num(inv.taxAmount);
+  // Credit limit: block issuing when the customer's outstanding balance would exceed their limit.
+  // Users with finance.approve (incl. super admin) may override; quick cash sales are prepaid and skip it.
+  if (!opts?.skipCredit && inv.customerId) {
+    const cust = await q1("SELECT credit_limit FROM customers WHERE id=$1", [inv.customerId], c);
+    const limit = num(cust?.creditLimit ?? cust?.credit_limit);
+    if (limit > 0) {
+      const out = await q1("SELECT COALESCE(SUM(total-paid_amount),0) AS s FROM invoices WHERE customer_id=$1 AND status IN ('issued','partial')", [inv.customerId], c);
+      const outstanding = num(out?.s);
+      const perms = user.perms ?? [];
+      const canOverride = perms.includes("*") || perms.includes("finance.approve");
+      if (!canOverride && outstanding + total > limit + 0.004) {
+        throw bad(`Credit limit exceeded: outstanding ${r2(outstanding)} + this invoice ${r2(total)} > customer's limit ${r2(limit)}. This invoice can only be issued by an account with finance approval rights.`, "credit_limit");
+      }
+    }
+  }
   const je = await postEntry(c, {
     date: inv.issueDate, description: `Sales invoice ${inv.number}`, sourceType: "invoice", sourceId: inv.id, userId: user.id,
     lines: [
@@ -303,7 +318,7 @@ export const ACTIONS: Record<string, ActionDef> = {
       await recalcSales(c, "invoice", inv.id);
       const fresh = await q1("SELECT * FROM invoices WHERE id=$1", [inv.id], c);
       if (!(num(fresh.total) > 0)) throw bad("Invoice total must be greater than zero");
-      await issueInvoiceCore(c, user, fresh);
+      await issueInvoiceCore(c, user, fresh, { skipCredit: true });
       const total = num(fresh.total);
       const payNum = await nextNumber(c, "PAY");
       const p = await q1(
