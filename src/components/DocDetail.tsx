@@ -14,17 +14,28 @@ import { PaymentModal } from "@/components/modals";
 
 const DOCTYPE: Record<string, string> = { quotes: "quote", sales_orders: "order", invoices: "invoice", proforma_invoices: "proforma", purchase_requests: "request", supplier_quotes: "quote", purchase_orders: "order" };
 const APPROVAL: Record<string, string> = { quotes: "quote", purchase_orders: "purchase_order", purchase_requests: "purchase_request" };
-type Line = { productId: number | null; description: string; quantity: any; unitPrice: any; discountPct?: any; receivedQty?: number; id?: number; trackSerial?: boolean; listPrice?: any };
+type Line = { productId: number | null; description: string; quantity: any; unitPrice: any; discountPct?: any; receivedQty?: number; id?: number; trackSerial?: boolean; listPrice?: any; priceCurrency?: string | null; origPrice?: any };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lines: Line[]; setLines: (l: Line[]) => void }) {
-  const { t, n, money, user } = useApp();
+  const { t, n, money, user, fxRate, aedRate, currency } = useApp();
+  // Convert a product price (entered in its own currency) into document currency at today's board rate.
+  const conv = (amt: any, pc?: string | null) => {
+    const a = Number(amt) || 0;
+    const pcu = (pc || currency || "USD").toUpperCase();
+    const dcu = (currency || "USD").toUpperCase();
+    if (pcu === dcu) return r2(a);
+    const rate = (c: string) => (c === "SDG" ? 1 : c === "USD" ? fxRate : c === "AED" ? aedRate : 0);
+    const t1 = rate(pcu), t2 = rate(dcu);
+    return !t1 || !t2 ? r2(a) : r2(a * (t1 / t2));
+  };
   const upd = (i: number, p: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const pick = async (i: number, pid: number | null) => {
-    if (!pid) return upd(i, { productId: null, listPrice: null });
+    if (!pid) return upd(i, { productId: null, listPrice: null, priceCurrency: null, origPrice: null });
     const d = await call(`/api/r/products/${pid}`);
     const p = d.row;
-    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: kind === "sales" ? p.salePrice : p.costPrice, listPrice: p.salePrice });
+    const raw = kind === "sales" ? p.salePrice : p.costPrice;
+    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: conv(raw, p.priceCurrency), listPrice: conv(p.salePrice, p.priceCurrency), priceCurrency: p.priceCurrency ?? null, origPrice: raw });
   };
   const unlimited = !!user?.perms?.includes("*");
   // Seller price band hint: floor = list price, cap = list + user's allowed %.
@@ -47,6 +58,7 @@ function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lin
               <td><input className="inp" type="number" step="any" min="0" value={l.quantity} onChange={(e) => upd(i, { quantity: e.target.value })} /></td>
               <td><input className="inp" type="number" step="any" min="0" value={l.unitPrice} onChange={(e) => upd(i, { unitPrice: e.target.value })} />
                 {band(l) && <div className={`text-[11px] mt-1 leading-snug ${band(l)!.bad ? "text-bad font-semibold" : "text-muted"}`}>{t("List", "الأساسي")}: {money(band(l)!.list)} · {t("Your max", "حدك الأعلى")}: {money(band(l)!.cap)}</div>}
+                {l.priceCurrency && l.priceCurrency.toUpperCase() !== currency.toUpperCase() && l.origPrice != null && <div className="text-[11px] mt-1 leading-snug text-muted">{t("Entered", "مدخل بـ")} {n(Number(l.origPrice), 2)} {l.priceCurrency} → {money(l.unitPrice)} ({t("at today's rate", "بسعر اليوم")})</div>}
               </td>
               {kind === "sales" && <td><input className="inp" type="number" step="any" min="0" max="100" value={l.discountPct ?? 0} onChange={(e) => upd(i, { discountPct: e.target.value })} /></td>}
               <td className="num font-semibold">{n(r2(Number(l.quantity) * Number(l.unitPrice) * (1 - Number(l.discountPct ?? 0) / 100)) || 0, 2)}</td>
@@ -132,7 +144,7 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const [newDoc, setNewDoc] = useState<any>(null);
   const row = data?.row;
   useEffect(() => { if (row) setHead({ discountAmount: row.discountAmount ?? 0, taxRate: row.taxRate ?? 0 }); }, [row]);
-  useEffect(() => { if (lines.data) setDraft(lines.data.rows.map((x: any) => ({ id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice }))); }, [lines.data]);
+  useEffect(() => { if (lines.data) setDraft(lines.data.rows.map((x: any) => ({ id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice, priceCurrency: x.priceCurrency }))); }, [lines.data]);
   if (error) return <ErrorBox msg={error} retry={reload} />;
   if (!row || !draft) return <Loading />;
   const status = row.status as string;
@@ -149,7 +161,7 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const trans = (to: string, label: string) => go(label, "doc.transition", { resource, id, to });
   const submitAppr = () => go(t("Submitted", "تم الإرسال"), "approval.submit", { entityType: APPROVAL[resource], id });
   const saveLines = () => go(t("Lines saved", "تم حفظ البنود"), "doc.saveLines", { kind, docType, docId: id, lines: draft, header: head });
-  const dirty = JSON.stringify(draft) !== JSON.stringify(lines.data.rows.map((x: any) => ({ id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice }))) || Number(head.discountAmount) !== Number(row.discountAmount ?? 0) || Number(head.taxRate) !== Number(row.taxRate ?? 0);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(lines.data.rows.map((x: any) => ({ id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice, priceCurrency: x.priceCurrency }))) || Number(head.discountAmount) !== Number(row.discountAmount ?? 0) || Number(head.taxRate) !== Number(row.taxRate ?? 0);
 
   const A: React.ReactNode[] = [];
   const btn = (k: string, label: string, fn: () => void, cls = "btn-primary") => A.push(<button key={k} className={`btn btn-sm ${cls}`} disabled={busy} onClick={fn}>{label}</button>);

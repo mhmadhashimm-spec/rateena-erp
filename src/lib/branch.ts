@@ -1,6 +1,7 @@
 import { q1, num, type Db } from "@/lib/sql";
 import { ApiError } from "@/lib/auth";
 import { bad } from "@/lib/posting";
+import { getFxRates, convertPrice } from "@/lib/fx";
 
 /**
  * Branch model (Phase 1 — branches):
@@ -102,6 +103,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  */
 export async function assertPriceBand(c: Db, u: BranchUser, lines: any[]): Promise<{ floorsTotal: number }> {
   const unlimited = priceUnlimited(u);
+  const rates = await getFxRates(c);
   let floorsTotal = 0;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
@@ -110,9 +112,10 @@ export async function assertPriceBand(c: Db, u: BranchUser, lines: any[]): Promi
       if (!unlimited) throw new ApiError(403, `Line ${i + 1}: free/manual lines can only be added by the admin`, "price_forbidden");
       continue;
     }
-    const p = await q1("SELECT sku, name, sale_price, is_active FROM products WHERE id=$1", [intId(l.productId)], c);
+    const p = await q1("SELECT sku, name, sale_price, price_currency, is_active FROM products WHERE id=$1", [intId(l.productId)], c);
     if (!p) throw bad(`Line ${i + 1}: product not found`);
-    const list = num(p.salePrice);
+    // List price converted into document currency at today's board rate.
+    const list = convertPrice(num(p.salePrice), p.priceCurrency, rates);
     l.listPrice = r2(list);
     floorsTotal += list * qty;
     if (unlimited) continue;

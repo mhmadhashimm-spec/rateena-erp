@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { act, call, Field, PageHeader, useRun } from "@/components/ui";
 import { RefSelect } from "@/components/FormFields";
 
-type QLine = { productId: number | null; description: string; quantity: any; unitPrice: any; discountPct: any; listPrice?: any; trackSerial?: boolean; serialsText?: string };
+type QLine = { productId: number | null; description: string; quantity: any; unitPrice: any; discountPct: any; listPrice?: any; trackSerial?: boolean; serialsText?: string; priceCurrency?: string | null; origPrice?: any };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const emptyLine = (): QLine => ({ productId: null, description: "", quantity: 1, unitPrice: 0, discountPct: 0, serialsText: "" });
 
@@ -17,7 +17,17 @@ const emptyLine = (): QLine => ({ productId: null, description: "", quantity: 1,
  * issues it, records full payment and issues stock with serials.
  */
 export function QuickSale() {
-  const { t, money, user } = useApp();
+  const { t, money, user, fxRate, aedRate, currency } = useApp();
+  // Convert a product price (entered in its own currency) into document currency at today's board rate.
+  const conv = (amt: any, pc?: string | null) => {
+    const a = Number(amt) || 0;
+    const pcu = (pc || currency || "USD").toUpperCase();
+    const dcu = (currency || "USD").toUpperCase();
+    if (pcu === dcu) return r2(a);
+    const rate = (c: string) => (c === "SDG" ? 1 : c === "USD" ? fxRate : c === "AED" ? aedRate : 0);
+    const t1 = rate(pcu), t2 = rate(dcu);
+    return !t1 || !t2 ? r2(a) : r2(a * (t1 / t2));
+  };
   const { run, busy } = useRun();
   const router = useRouter();
   const [lines, setLines] = useState<QLine[]>([emptyLine()]);
@@ -47,7 +57,8 @@ export function QuickSale() {
     if (!pid) return upd(i, { productId: null, listPrice: null, trackSerial: false });
     const d = await call(`/api/r/products/${pid}`);
     const p = d.row;
-    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: p.salePrice, listPrice: p.salePrice, trackSerial: !!p.trackSerial });
+    const converted = conv(p.salePrice, p.priceCurrency);
+    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: converted, listPrice: converted, trackSerial: !!p.trackSerial, priceCurrency: p.priceCurrency ?? null, origPrice: p.salePrice });
   };
   const band = (l: QLine) => {
     if (unlimited || l.listPrice == null) return null;
@@ -109,6 +120,7 @@ export function QuickSale() {
                       <td>
                         <input className="inp" type="number" step="any" min="0" value={l.unitPrice} onChange={(e) => upd(i, { unitPrice: e.target.value })} />
                         {band(l) && <div className={`text-[11px] mt-1 leading-snug ${band(l)!.bad ? "text-bad font-semibold" : "text-muted"}`}>{t("List", "الأساسي")}: {money(band(l)!.list)} · {t("Your max", "حدك الأعلى")}: {money(band(l)!.cap)}</div>}
+                        {l.priceCurrency && l.priceCurrency.toUpperCase() !== currency.toUpperCase() && l.origPrice != null && <div className="text-[11px] mt-1 leading-snug text-muted">{t("Entered", "مدخل بـ")} {l.origPrice} {l.priceCurrency} → {money(l.unitPrice)} ({t("at today's rate", "بسعر اليوم")})</div>}
                       </td>
                       <td><input className="inp" type="number" step="any" min="0" max="100" value={l.discountPct} onChange={(e) => upd(i, { discountPct: e.target.value })} /></td>
                       <td className="num font-semibold text-end">{money(r2(Number(l.quantity) * Number(l.unitPrice) * (1 - Number(l.discountPct ?? 0) / 100)) || 0)}</td>

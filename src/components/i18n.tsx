@@ -10,13 +10,14 @@ interface Ctx {
   t: (en: string, ar: string) => string; l: (x: L2) => string; w: (v: unknown) => string;
   money: (n: unknown) => string; n: (v: unknown, d?: number) => string; dt: (v: unknown) => string;
   fxRate: number;
+  aedRate: number;
   can: (perm: string) => boolean;
   setLang: (l: Lang) => void;
 }
 const C = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(C);
 
-export function AppProvider({ lang: langProp, user, currency, company, trading = "", companyPhone = "", companyEmail = "", companyWebsite = "", sessionHint = "", fxRate = 0, syncDir = false, children }: { lang: Lang; user: AppUser | null; currency: string; company: string; trading?: string; companyPhone?: string; companyEmail?: string; companyWebsite?: string; sessionHint?: string; fxRate?: number; syncDir?: boolean; children: ReactNode }) {
+export function AppProvider({ lang: langProp, user, currency, company, trading = "", companyPhone = "", companyEmail = "", companyWebsite = "", sessionHint = "", fxRate = 0, aedRate = 0, syncDir = false, children }: { lang: Lang; user: AppUser | null; currency: string; company: string; trading?: string; companyPhone?: string; companyEmail?: string; companyWebsite?: string; sessionHint?: string; fxRate?: number; aedRate?: number; syncDir?: boolean; children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(langProp);
   /* Language switching must NOT depend on a full reload or on cookies alone:
      cookies are silently dropped inside embedded preview iframes, which made
@@ -64,7 +65,7 @@ export function AppProvider({ lang: langProp, user, currency, company, trading =
     const nf = (d: number) => new Intl.NumberFormat(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
     const perms = user?.perms ?? [];
     return {
-      lang, dir: lang === "ar" ? "rtl" : "ltr", user, currency, company, trading, companyPhone, companyEmail, companyWebsite, fxRate,
+      lang, dir: lang === "ar" ? "rtl" : "ltr", user, currency, company, trading, companyPhone, companyEmail, companyWebsite, fxRate, aedRate,
       t: (en, ar) => (lang === "ar" ? ar : en), l: (x) => x[lang === "ar" ? 1 : 0], w: (x) => wl(x, lang),
       money: (x) => {
         const amt = Number(x) || 0;
@@ -86,7 +87,7 @@ export function AppProvider({ lang: langProp, user, currency, company, trading =
       can: (p) => perms.includes("*") || perms.includes(p),
       setLang,
     };
-  }, [lang, user, currency, company, trading, companyPhone, companyEmail, companyWebsite, fxRate]);
+  }, [lang, user, currency, company, trading, companyPhone, companyEmail, companyWebsite, fxRate, aedRate]);
   return (
     <C.Provider value={v}>
       {sessionHint ? <script dangerouslySetInnerHTML={{ __html: `window.__SIDT__=${JSON.stringify(sessionHint)};` }} /> : null}

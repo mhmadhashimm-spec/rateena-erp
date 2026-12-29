@@ -185,12 +185,13 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
   "settings.save": {
     perm: "admin.update",
     run: async ({ c, body }) => {
-      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "work_start"];
-      const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days"];
+      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "work_start"];
+      const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "aed_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days"];
       for (const [k, v] of Object.entries(body.values ?? {})) {
         if (!allowed.includes(k)) continue;
         const val = numeric.includes(k) ? Number(v) : String(v);
         if (numeric.includes(k) && !Number.isFinite(val as number)) throw bad(`${k} must be a number`);
+        if (numeric.includes(k) && (val as number) < 0) throw bad(`${k} cannot be negative`);
         await c.query("INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [k, JSON.stringify(val)]);
       }
       return { ok: true };

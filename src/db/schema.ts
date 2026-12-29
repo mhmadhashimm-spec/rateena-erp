@@ -446,6 +446,7 @@ export const products = pgTable("products", {
   unit: text("unit").notNull().default("pcs"),
   costPrice: money("cost_price"),
   salePrice: money("sale_price"),
+  priceCurrency: text("price_currency").notNull().default("USD"),
   reorderLevel: qty("reorder_level"),
   trackSerial: boolean("track_serial").notNull().default(false),
   warrantyMonths: integer("warranty_months").notNull().default(0),
@@ -502,6 +503,33 @@ export const stockCountLines = pgTable("stock_count_lines", {
   systemQty: qty("system_qty"),
   countedQty: qty("counted_qty"),
   difference: qty("difference"),
+});
+
+export const productBoms = pgTable("product_boms", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  componentId: integer("component_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  quantity: qty("quantity"),
+  notes: text("notes"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("uq_product_boms").on(t.productId, t.componentId)]);
+
+export const productionOrders = pgTable("production_orders", {
+  id: serial("id").primaryKey(),
+  number: text("number").notNull().unique(),
+  productId: integer("product_id").notNull().references(() => products.id),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id),
+  branchId: integer("branch_id").references(() => branches.id),
+  quantity: qty("quantity"),
+  producedQty: qty("produced_qty"),
+  status: text("status").notNull().default("draft"),
+  materialCost: money("material_cost"),
+  unitCost: money("unit_cost"),
+  startDate: d("start_date"),
+  dueDate: d("due_date"),
+  notes: text("notes"),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: created(),
 });
 
 export const projectBom = pgTable("project_bom", {

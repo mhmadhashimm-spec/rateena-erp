@@ -9,7 +9,7 @@ export interface R {
   key: string; table: string; module: string; title: L2; singular: L2; fields: F[]; label: string[]; search: string[];
   sort?: string; number?: { field: string; prefix: string };
   allow?: { create?: boolean; update?: boolean; delete?: boolean };
-  detail?: "salesdoc" | "purchasedoc" | "project" | "visit" | "generic" | "none";
+  detail?: "salesdoc" | "purchasedoc" | "project" | "visit" | "generic" | "production" | "none";
   branch?: "strict" | "shared";
   related?: { resource: string; fk: string; title: L2 }[];
   docs?: boolean; hiddenNav?: boolean; perm?: string; noTs?: boolean;
@@ -242,6 +242,7 @@ export const RESOURCES: R[] = [
       txt("brand", "Brand", "العلامة التجارية", { list: true }), txt("model", "Model", "الموديل"),
       S("unit", "Unit", "الوحدة", ["pcs", "m", "set", "kg", "box", "roll"], { def: "pcs" }),
       mon("costPrice", "Cost (avg.)", "التكلفة (متوسط)", { list: true }), mon("salePrice", "Sale price", "سعر البيع", { list: true }),
+      S("priceCurrency", "Price currency", "عملة التسعير", ["USD", "AED", "SDG"], { def: "USD", list: true }),
       nm("reorderLevel", "Reorder level", "حد إعادة الطلب", { list: true }), bool("trackSerial", "Track serial numbers", "تتبع الأرقام التسلسلية"),
       nm("warrantyMonths", "Warranty (months)", "الضمان (شهر)"),
       nm("powerW", "Power (W)", "القدرة (واط)"), nm("capacityKwh", "Capacity (kWh)", "السعة (kWh)"), nm("voltageV", "Voltage (V)", "الجهد (V)"),
@@ -256,6 +257,25 @@ export const RESOURCES: R[] = [
     fields: [txt("code", "Code", "الرمز", { req: true, list: true }), txt("name", "Name", "الاسم", { req: true, list: true }), txt("location", "Location", "الموقع", { list: true }),
       R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
       userRef("managerId", "Manager", "أمين المستودع", { list: true }), bool("isActive", "Active", "نشط", { def: true, list: true })] },
+  { key: "product_boms", table: "product_boms", module: "inventory", title: ["Manufacturing BOMs", "مكونات التصنيع (BOM)"], singular: ["BOM line", "مكوّن"], label: ["id"], search: ["notes"], sort: "id", detail: "none",
+    fields: [R_("products", "productId", "Finished product", "المنتج التام", { req: true, list: true, filter: true }), R_("products", "componentId", "Component (material)", "المكوّن (خامة)", { req: true, list: true }),
+      nm("quantity", "Qty per finished unit", "الكمية لكل وحدة تامة", { req: true, list: true }), txt("notes", "Notes", "ملاحظات")] },
+  { key: "production_orders", table: "production_orders", module: "inventory", title: ["Production orders", "أوامر التصنيع"], singular: ["Production order", "أمر تصنيع"],
+    label: ["number"], search: ["number", "notes"], number: { field: "number", prefix: "MO" }, detail: "production", branch: "strict",
+    fields: [
+      txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
+      R_("products", "productId", "Finished product", "المنتج التام", { req: true, list: true }),
+      R_("warehouses", "warehouseId", "Warehouse (materials + finished)", "المستودع (خامات + تام)", { req: true, list: true }),
+      R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
+      nm("quantity", "Planned qty", "الكمية المخططة", { req: true, list: true }),
+      nm("producedQty", "Produced", "المُنتج", { ro: true, def: 0, list: true }),
+      S("status", "Status", "الحالة", ["draft", "in_progress", "completed", "cancelled"], { def: "draft", ro: true, list: true, filter: true }),
+      mon("materialCost", "Materials cost", "تكلفة الخامات", { ro: true, list: true }),
+      mon("unitCost", "Unit cost (finished)", "تكلفة الوحدة التامة", { ro: true, list: true }),
+      dt("startDate", "Start date", "تاريخ البدء"), dt("dueDate", "Due date", "تاريخ الاستلام", { list: true }),
+      userRef("createdBy", "Created by", "أنشأها", { auto: "user", hide: true }),
+      area("notes", "Notes", "ملاحظات", { wide: true }),
+    ] },
   { key: "branches", table: "branches", module: "admin", title: ["Branches", "الفروع"], singular: ["Branch", "فرع"], label: ["code", "name"], search: ["code", "name", "name_ar"], detail: "none", hiddenNav: true,
     fields: [txt("code", "Code", "الرمز", { req: true, list: true }), txt("name", "Name (EN)", "الاسم (إنجليزي)", { req: true, list: true }), txt("nameAr", "Name (AR)", "الاسم (عربي)", { req: true, list: true }),
       bool("isHq", "Head office (all branches)", "الإدارة العامة (كل الفروع)", { def: false, list: true }), bool("isActive", "Active", "نشط", { def: true, list: true }),

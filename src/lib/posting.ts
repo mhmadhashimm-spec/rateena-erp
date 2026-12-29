@@ -98,7 +98,7 @@ export async function issueMaterial(c: Db, o: { productId: number; warehouseId: 
     await postEntry(c, {
       description: `Material issue ${p.sku} × ${o.qty}`, sourceType: "stock_issue", sourceId: mv.id, userId: o.userId,
       lines: [
-        { account: o.projectId ? "cogs" : o.refType === "manual" ? "inventory_adj" : "maint_exp", debit: amount, projectId: o.projectId },
+        { account: o.projectId ? "cogs" : o.refType === "production_order" ? "wip" : o.refType === "manual" ? "inventory_adj" : "maint_exp", debit: amount, projectId: o.projectId },
         { account: "inventory", credit: amount, projectId: o.projectId },
       ],
     });

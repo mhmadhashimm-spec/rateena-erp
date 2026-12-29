@@ -34,6 +34,8 @@ export const NAV: NavGroup[] = [
     { href: "/inventory/balances", title: ["Stock balances", "أرصدة المخزون"], perm: "inventory.read", icon: "Boxes" },
     { href: "/r/stock_movements", title: ["Movements", "حركات المخزون"], perm: "inventory.read", icon: "ArrowLeftRight" },
     { href: "/inventory/count", title: ["Stock count", "الجرد"], perm: "inventory.update", icon: "ClipboardList" },
+    { href: "/r/production_orders", title: ["Production orders", "أوامر التصنيع"], perm: "inventory.read", icon: "Wrench" },
+    { href: "/r/product_boms", title: ["Manufacturing BOMs", "مكونات التصنيع (BOM)"], perm: "inventory.read", icon: "ListChecks" },
     { href: "/r/serial_numbers", title: ["Serial numbers", "الأرقام التسلسلية"], perm: "inventory.read", icon: "ScanBarcode" },
     { href: "/r/warehouses", title: ["Warehouses", "المستودعات"], perm: "inventory.read", icon: "Warehouse" },
   ] },

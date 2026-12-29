@@ -6,6 +6,7 @@ import { GenericDetail } from "@/components/GenericDetail";
 import { DocDetail } from "@/components/DocDetail";
 import { ProjectDetail } from "@/components/ProjectDetail";
 import { VisitDetail } from "@/components/VisitDetail";
+import { ProductionDetail } from "@/components/ProductionDetail";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function Page({ params }: { params: Promise<{ resource: str
     case "purchasedoc": return <DocDetail kind="purchase" resource={resource} id={n} />;
     case "project": return <ProjectDetail id={n} />;
     case "visit": return <VisitDetail id={n} />;
+    case "production": return <ProductionDetail id={n} />;
     default: return <GenericDetail resource={resource} id={n} />;
   }
 }

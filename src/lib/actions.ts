@@ -608,6 +608,92 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
 
   /* ---------- inventory ---------- */
+  "production.issue": {
+    perm: "inventory.update",
+    run: async ({ c, user, body }) => {
+      const orderId = int(body.orderId, "Production order");
+      const o = await q1("SELECT * FROM production_orders WHERE id=$1 FOR UPDATE", [orderId], c);
+      if (!o) throw new ApiError(404, "Production order not found");
+      assertCanSeeBranch(user as BranchUser, o.branchId, "strict");
+      await assertWarehouseAccess(c as any, user as BranchUser, o.warehouseId);
+      if (o.status !== "draft") throw bad(`Materials for order ${o.number} were already issued (status: ${o.status})`);
+      const planned = num(o.quantity);
+      if (!(planned > 0)) throw bad("Planned quantity must be positive");
+      const bom = await q("SELECT * FROM product_boms WHERE product_id=$1 ORDER BY id", [o.productId], c);
+      if (!bom.length) throw bad("No BOM defined for this finished product — add its components under Inventory > Manufacturing BOMs");
+      const serialsByProduct: Record<string, unknown> = body.serialsByProduct ?? {};
+      let total = 0;
+      for (const b of bom) {
+        const qty = r2(num(b.quantity) * planned);
+        const serials = (Array.isArray(serialsByProduct[String(b.componentId)]) ? (serialsByProduct[String(b.componentId)] as unknown[]) : [])
+          .map((s) => String(s).trim()).filter(Boolean);
+        const mv = await issueMaterial(c, { productId: b.componentId, warehouseId: o.warehouseId, qty, refType: "production_order", refId: o.id, userId: user.id, note: `Production ${o.number}`, serials });
+        total += qty * mv.unitCost;
+      }
+      const unitCost = planned > 0 ? r2(total / planned) : 0;
+      await c.query("UPDATE production_orders SET status='in_progress', material_cost=$1, unit_cost=$2 WHERE id=$3", [r2(total), unitCost, orderId]);
+      return { ok: true, materialCost: r2(total), unitCost };
+    },
+  },
+  "production.receive": {
+    perm: "inventory.create",
+    run: async ({ c, user, body }) => {
+      const orderId = int(body.orderId, "Production order");
+      const qty = num(body.qty);
+      if (!(qty > 0)) throw bad("Received quantity must be positive");
+      const o = await q1("SELECT * FROM production_orders WHERE id=$1 FOR UPDATE", [orderId], c);
+      if (!o) throw new ApiError(404, "Production order not found");
+      assertCanSeeBranch(user as BranchUser, o.branchId, "strict");
+      await assertWarehouseAccess(c as any, user as BranchUser, o.warehouseId);
+      if (o.status !== "in_progress") throw bad(`Order is ${o.status} — issue materials before receiving finished goods`);
+      const planned = num(o.quantity), produced = num(o.producedQty), unitCost = num(o.unitCost);
+      if (produced + qty > planned + 0.0005) throw bad(`Cannot receive ${qty}: only ${r2(planned - produced)} left to produce on ${o.number}`);
+      if (!(unitCost > 0)) throw bad("Order unit cost is zero — materials were not costed");
+      const prod = await q1("SELECT * FROM products WHERE id=$1", [o.productId], c);
+      if (!prod) throw new ApiError(404, "Finished product not found");
+      const serials: string[] = String(body.serials ?? "").split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+      if (prod.trackSerial && serials.length !== qty) throw bad(`${qty} serial number(s) required for the finished product`);
+      const mv = await moveStock(c, { productId: o.productId, warehouseId: o.warehouseId, type: "receipt", qty, unitCost, refType: "production_order", refId: o.id, userId: user.id, note: `Production receipt ${o.number}` });
+      await receiveSerials(c, o.productId, o.warehouseId, serials, 0, prod.warrantyMonths);
+      const amount = r2(qty * unitCost);
+      if (amount > 0) await postEntry(c, { description: `Finished goods receipt ${o.number} × ${qty}`, sourceType: "production_receipt", sourceId: mv.id, userId: user.id,
+        lines: [{ account: "inventory", debit: amount }, { account: "wip", credit: amount }] });
+      const newProduced = r2(produced + qty);
+      const done = newProduced >= planned - 0.0005;
+      await c.query("UPDATE production_orders SET produced_qty=$1, status=$2 WHERE id=$3", [newProduced, done ? "completed" : "in_progress", orderId]);
+      if (done) {
+        // Write off any residual WIP balance (rounding) so the order closes at zero.
+        const residual = r2(num(o.materialCost) - newProduced * unitCost);
+        if (Math.abs(residual) > 0.005) await postEntry(c, { description: `Production ${o.number} WIP close-out`, sourceType: "production_closeout", sourceId: orderId, userId: user.id,
+          lines: residual > 0
+            ? [{ account: "inventory_adj", debit: residual }, { account: "wip", credit: residual }]
+            : [{ account: "wip", debit: -residual }, { account: "inventory_adj", credit: -residual }] });
+      }
+      return { ok: true, produced: newProduced, completed: done };
+    },
+  },
+  "production.cancel": {
+    perm: "inventory.update",
+    run: async ({ c, user, body }) => {
+      const orderId = int(body.orderId, "Production order");
+      const o = await q1("SELECT * FROM production_orders WHERE id=$1 FOR UPDATE", [orderId], c);
+      if (!o) throw new ApiError(404, "Production order not found");
+      assertCanSeeBranch(user as BranchUser, o.branchId, "strict");
+      await assertWarehouseAccess(c as any, user as BranchUser, o.warehouseId);
+      if (o.status === "completed" || o.status === "cancelled") throw bad(`Order is already ${o.status}`);
+      if (num(o.producedQty) > 0) throw bad("Cannot cancel: finished goods were already received from this order");
+      const issues = await q("SELECT * FROM stock_movements WHERE ref_type='production_order' AND ref_id=$1 AND type='issue' ORDER BY id", [orderId], c);
+      for (const m of issues) {
+        const backQty = Math.abs(num(m.quantity));
+        const back = await moveStock(c, { productId: m.productId, warehouseId: m.warehouseId, type: "receipt", qty: backQty, unitCost: num(m.unitCost), refType: "production_cancel", refId: o.id, userId: user.id, note: `Cancel ${o.number} — materials returned` });
+        const amount = r2(backQty * num(m.unitCost));
+        if (amount > 0) await postEntry(c, { description: `Materials returned (${o.number})`, sourceType: "production_return", sourceId: back.id, userId: user.id,
+          lines: [{ account: "inventory", debit: amount }, { account: "wip", credit: amount }] });
+      }
+      await c.query("UPDATE production_orders SET status='cancelled' WHERE id=$1", [orderId]);
+      return { ok: true };
+    },
+  },
   "stock.move": {
     perm: "inventory.create",
     run: async ({ c, user, body }) => {
