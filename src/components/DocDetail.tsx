@@ -10,6 +10,7 @@ import { Cell, ResourceList } from "@/components/ResourceList";
 import { RefSelect, ResourceForm } from "@/components/FormFields";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
 import { History } from "@/components/GenericDetail";
+import { amountInWords } from "@/lib/words";
 import { PaymentModal } from "@/components/modals";
 
 const DOCTYPE: Record<string, string> = { quotes: "quote", sales_orders: "order", invoices: "invoice", proforma_invoices: "proforma", purchase_requests: "request", supplier_quotes: "quote", purchase_orders: "order" };
@@ -129,7 +130,7 @@ function ReceiveModal({ po, lines, onClose, onDone }: { po: any; lines: Line[]; 
 export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; resource: string; id: number }) {
   const r = RES[resource];
   const docType = DOCTYPE[resource];
-  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite } = useApp();
+  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, currency } = useApp();
   const router = useRouter();
   const { run, busy } = useRun();
   const { data, error, loading, reload } = useFetch(`/api/r/${resource}/${id}`);
@@ -206,6 +207,20 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
     if (["draft", "approved", "sent"].includes(status) && canUpdate) btn("cx", t("Cancel", "إلغاء"), () => trans("cancelled", t("Cancelled", "تم الإلغاء")), "btn-danger");
   }
 
+  const PRINT_TITLES: Record<string, [string, string]> = {
+    proforma_invoices: ["PROFORMA INVOICE", "فاتورة مبدئية"],
+    invoices: ["SALES INVOICE", "فاتورة بيع"],
+    quotes: ["QUOTATION", "عرض سعر"],
+    sales_orders: ["SALES ORDER", "طلب بيع"],
+    purchase_orders: ["PURCHASE ORDER", "أمر شراء"],
+    supplier_invoices: ["SUPPLIER INVOICE", "فاتورة مورد"],
+    purchase_requests: ["PURCHASE REQUEST", "طلب شراء"],
+  };
+  const [ptEn, ptAr] = PRINT_TITLES[resource] || ["", l(r.singular)];
+  const printDate = row.issueDate || row.orderDate || row.receiptDate || (row.createdAt ? String(row.createdAt).slice(0, 10) : "");
+  const printDue = row.dueDate || row.validUntil || "";
+  const printDueLabel = resource === "invoices" ? t("Due date", "تاريخ الاستحقاق") : t("Valid until", "صالح حتى");
+  const printTotal = Number(row.total) || 0;
   const tabs = [{ key: "lines", label: t("Line items", "البنود") }, { key: "details", label: t("Details", "التفاصيل") },
     ...(resource === "invoices" ? [{ key: "payments", label: t("Payments", "المدفوعات") }] : []),
     ...(resource === "purchase_requests" ? [{ key: "compare", label: t("Compare quotes", "مقارنة العروض") }] : []),
@@ -213,53 +228,99 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
     { key: "docs", label: t("Documents", "المستندات") }, { key: "history", label: t("History", "السجل") }];
   return (
     <>
-      <PageHeader
+      <div className="no-print"><PageHeader
         back={<Link href={`/r/${resource}`} className="text-[13px] text-muted hover:text-txt">{l(r.title)} ‹</Link>}
         title={<span className="flex flex-wrap items-center gap-3">{row.number} <Badge v={status} />{row.shippingStatus && resource === "purchase_orders" && <Badge v={row.shippingStatus} tone="purple" />}</span>}
         subtitle={<>{partyName && <Link href={`/r/${party.res}/${row[party.key]}`} className="text-info hover:underline">{partyName}</Link>}</>}
         actions={<>{A}<button className="btn btn-sm" onClick={() => window.print()}><Icon name="Printer" size={15} />{t("Print / PDF", "طباعة / PDF")}</button>{canUpdate && ["draft", "received"].includes(status) && <button className="btn btn-sm" onClick={() => setEdit(true)}><Icon name="Pencil" size={15} />{t("Edit", "تعديل")}</button>}{can(resPerm(r, "delete")) && status === "draft" && <button className="btn btn-sm btn-danger" onClick={() => setDel(true)}><Icon name="Trash2" size={15} /></button>}</>}
-      />
+      /></div>
       {resource === "proforma_invoices" && (
         <div className="no-print mb-4 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
           {t("Preliminary document — not a tax invoice and not posted to the ledger. Use the final invoice for accounting.", "مستند مبدئي — ليست فاتورة ضريبية ولا تُقيَّد محاسبيًا. للقيود المحاسبية استخدم الفاتورة النهائية.")}
         </div>
       )}
-      <div className="hidden print:block mb-4 pb-3 border-b-2 border-[#49d819]">
-        <div className="flex items-center gap-3">
-          <img src="/brand/rateena-logo.png" alt="Rateena" className="h-14 w-14 object-contain rounded-lg bg-[#060708] p-1" />
-          <div>
-            <div className="text-xl font-bold">{trading || company}</div>
-            <div className="text-[11px] tracking-[.14em] uppercase text-neutral-500">{company !== (trading || company) ? `${company} · ` : ""}{l(r.singular)} {row.number} — {partyName}</div>
-            {(companyPhone || companyEmail || companyWebsite) ? <div className="text-[11px] text-neutral-500">{[companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div> : null}
+      <div className="hidden print:block mb-4">
+        <div className="flex items-start justify-between gap-4 border-b-4 border-[#248a18] pb-3">
+          <div className="flex items-center gap-3">
+            <img src="/brand/rateena-logo.png" alt="Rateena" className="h-16 w-16 object-contain rounded-lg bg-[#060708] p-1" />
+            <div>
+              <div className="text-[22px] font-extrabold leading-tight">{trading || company}</div>
+              <div className="text-[12px] text-neutral-600">{company}</div>
+              {(companyPhone || companyEmail || companyWebsite) ? <div className="text-[12px] text-neutral-500">{[companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div> : null}
+            </div>
+          </div>
+          <div className="text-end shrink-0">
+            <div className="text-[25px] font-extrabold leading-tight text-[#1d7313]">{ptAr}</div>
+            <div className="text-[11px] tracking-[.22em] uppercase text-neutral-500" dir="ltr">{ptEn}</div>
+            <div className="mt-1.5 text-[12.5px] space-y-0.5">
+              <div>{t("Doc. No.", "رقم المستند")}: <b className="tabular-nums">{row.number}</b></div>
+              {printDate && <div>{t("Date", "التاريخ")}: <b className="tabular-nums">{printDate}</b></div>}
+              {printDue && <div>{printDueLabel}: <b className="tabular-nums">{printDue}</b></div>}
+              <div>{t("Status", "الحالة")}: <Badge v={status} /></div>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-start justify-between gap-6 mt-3">
+          <div className="text-[13px]">
+            <div className="text-[11px] font-bold text-neutral-500 mb-0.5">{kind === "purchase" ? t("Supplier", "المورد") : t("Billed to", "العميل")}</div>
+            <div className="text-[16px] font-bold">{partyName}</div>
+          </div>
+          <div className="text-[12px] text-neutral-500 text-end">
+            <div dir="ltr" className="tracking-[.14em] uppercase">{company} · {row.number}</div>
           </div>
         </div>
         {resource === "proforma_invoices" && (
-          <div className="mt-3 border-2 border-dashed border-[#49d819] px-3 py-2 text-center">
-            <div className="text-xl font-extrabold tracking-wide">{t("PROFORMA INVOICE", "فاتورة مبدئية")}</div>
-            <div className="text-[11px] text-neutral-500">
+          <div className="mt-3 border-2 border-dashed border-[#248a18] bg-[#eef7e9] px-3 py-2 text-center" style={{ printColorAdjust: "exact" }}>
+            <div className="text-[20px] font-extrabold tracking-wide text-[#1d7313]">{t("PROFORMA INVOICE", "فاتورة مبدئية")}</div>
+            <div className="text-[11.5px] text-neutral-600">
               {t("Preliminary document — not a tax invoice and not posted to the ledger", "مستند مبدئي — ليست فاتورة ضريبية ولا تُقيَّد في دفتر الأستاذ")}
               {row.validUntil ? ` · ${t("Valid until", "صالح حتى")}: ${row.validUntil}` : ""}
             </div>
           </div>
         )}
       </div>
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      <div className="no-print"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
       {tab === "lines" && (
-        <div className="grid xl:grid-cols-[1fr_320px] gap-4 items-start">
+        <div className="grid xl:grid-cols-[1fr_320px] print:grid-cols-1 gap-4 items-start">
           <div className="card card-pad anim-up">
             {editable && canUpdate ? <LineEditor kind={kind} lines={draft} setLines={setDraft} /> : (
-              <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>{t("Description", "الوصف")}</th><th className="num">{t("Qty", "الكمية")}</th><th className="num">{t("Unit price", "سعر الوحدة")}</th>{kind === "sales" && <th className="num">{t("Disc. %", "خصم %")}</th>}{resource === "purchase_orders" && <th className="num">{t("Received", "المستلم")}</th>}<th className="num">{t("Total", "الإجمالي")}</th></tr></thead>
-                <tbody>{lines.data.rows.map((x: any) => <tr key={x.id}><td>{x.description}</td><td className="num">{x.quantity}</td><td className="num">{money(x.unitPrice)}</td>{kind === "sales" && <td className="num">{x.discountPct}</td>}{resource === "purchase_orders" && <td className="num">{x.receivedQty}</td>}<td className="num font-semibold">{money(x.lineTotal)}</td></tr>)}</tbody></table>
+              <div className="overflow-x-auto"><table className="tbl"><thead><tr><th className="num">#</th><th>{t("Description", "الوصف")}</th><th className="num">{t("Qty", "الكمية")}</th><th className="num">{t("Unit price", "سعر الوحدة")}</th>{kind === "sales" && <th className="num">{t("Disc. %", "خصم %")}</th>}{resource === "purchase_orders" && <th className="num">{t("Received", "المستلم")}</th>}<th className="num">{t("Total", "الإجمالي")}</th></tr></thead>
+                <tbody>{lines.data.rows.map((x: any, i: number) => <tr key={x.id}><td className="num">{i + 1}</td><td>{x.description}</td><td className="num">{x.quantity}</td><td className="num">{money(x.unitPrice)}</td>{kind === "sales" && <td className="num">{x.discountPct}</td>}{resource === "purchase_orders" && <td className="num">{x.receivedQty}</td>}<td className="num font-semibold">{money(x.lineTotal)}</td></tr>)}</tbody></table>
                 {!lines.data.rows.length && <Empty />}</div>
             )}
           </div>
-          <div className="card card-pad space-y-2.5 anim-up">
+          <div className="card card-pad space-y-2.5 anim-up no-print">
             <div className="flex justify-between"><span className="text-muted">{t("Subtotal", "المجموع")}</span><b className="tabular-nums">{money(editable ? sub : row.subtotal ?? row.total)}</b></div>
             {kind === "sales" && <div className="flex justify-between items-center gap-3"><span className="text-muted">{t("Discount", "الخصم")}</span>{editable && canUpdate ? <input className="inp w-28 text-end" type="number" min="0" step="any" value={head.discountAmount} onChange={(e) => setHead({ ...head, discountAmount: e.target.value })} /> : <b className="tabular-nums">{money(row.discountAmount)}</b>}</div>}
             {(kind === "sales" || docType === "order") && <div className="flex justify-between items-center gap-3"><span className="text-muted">{t("Tax %", "الضريبة %")}</span>{editable && canUpdate ? <input className="inp w-28 text-end" type="number" min="0" step="any" value={head.taxRate} onChange={(e) => setHead({ ...head, taxRate: e.target.value })} /> : <b className="tabular-nums">{n(row.taxRate, 2)}% · {money(row.taxAmount)}</b>}</div>}
             <div className="flex justify-between text-lg border-t border-line pt-3"><b>{t("Total", "الإجمالي")}</b><b className="tabular-nums text-txt">{money(editable ? total : row.total)}</b></div>
             {resource === "invoices" && status !== "draft" && <><div className="flex justify-between"><span className="text-muted">{t("Paid", "المدفوع")}</span><b className="text-ok tabular-nums">{money(row.paidAmount)}</b></div><div className="flex justify-between"><span className="text-muted">{t("Outstanding", "المتبقي")}</span><b className="text-bad tabular-nums">{money(outstanding)}</b></div></>}
             {editable && canUpdate && <button className="btn btn-primary w-full no-print" disabled={busy || !dirty} onClick={saveLines}>{busy ? <span className="spinner" /> : t("Save line items", "حفظ البنود")}</button>}
+          </div>
+        </div>
+      )}
+      {tab === "lines" && !editable && (
+        <div className="hidden print:block mt-5">
+          <div className="flex justify-end">
+            <div className="w-[340px] text-[13px] border border-neutral-300 rounded-md overflow-hidden">
+              <div className="flex justify-between px-3 py-1.5"><span className="text-neutral-600">{t("Subtotal", "المجموع")}</span><b className="tabular-nums">{money(row.subtotal ?? row.total)}</b></div>
+              {kind === "sales" && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Discount", "الخصم")}</span><b className="tabular-nums">{money(row.discountAmount)}</b></div>}
+              {(kind === "sales" || docType === "order") && <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Tax", "الضريبة")}</span><b className="tabular-nums">{money(row.taxAmount)}</b></div>}
+              <div className="flex justify-between px-3 py-2 border-t-2 border-[#248a18] bg-[#e9f4e2] text-[15px]" style={{ printColorAdjust: "exact" }}><b>{t("Total", "الإجمالي")}</b><b className="tabular-nums">{money(row.total)}</b></div>
+              {resource === "invoices" && status !== "draft" && <>
+                <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Paid", "المدفوع")}</span><b className="tabular-nums text-[#248a18]">{money(row.paidAmount)}</b></div>
+                <div className="flex justify-between px-3 py-1.5 border-t border-neutral-200"><span className="text-neutral-600">{t("Outstanding", "المتبقي")}</span><b className="tabular-nums text-red-600">{money(outstanding)}</b></div>
+              </>}
+            </div>
+          </div>
+          <div className="mt-4 border border-neutral-300 bg-neutral-50 px-3 py-2 text-[13px] leading-relaxed">
+            <b>{t("Amount in words", "المبلغ بالحروف")}:</b> {amountInWords(printTotal, currency)}
+          </div>
+          {row.notes ? <div className="mt-3 text-[12.5px]"><b>{t("Notes", "ملاحظات")}:</b> {row.notes}</div> : null}
+          <div className="mt-12 grid grid-cols-3 gap-10 text-center text-[12px] text-neutral-600">
+            <div><div className="border-t border-neutral-500 pt-1.5">{t("Customer signature", "توقيع العميل")}</div></div>
+            <div><div className="border-t border-neutral-500 pt-1.5">{t("Accountant", "المحاسب")}</div></div>
+            <div><div className="border-t border-neutral-500 pt-1.5">{t("Management", "الإدارة")}</div></div>
           </div>
         </div>
       )}

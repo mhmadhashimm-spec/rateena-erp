@@ -351,6 +351,7 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
   .inp, input, select, textarea { font-size: 16px; }
 }
 
+@page { size: A4; margin: 11mm; }
 @media print {
   :root, html[data-theme="dark"] {
     --page: #ffffff; --card: #ffffff; --field: #ffffff; --text: #132435; --muted: #667b8d;
@@ -363,4 +364,8 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
   body, html { background: #fff !important; }
   .card { box-shadow: none; border-color: #ccc; }
   main { padding: 0 !important; }
+  body { font-size: 12.5px; }
+  .tbl th { background: #e9f4e2 !important; color: #14532d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tbl tbody tr:nth-child(even) td { background: #f7faf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tbl td, .tbl th { border-color: #dedede !important; }
 }
