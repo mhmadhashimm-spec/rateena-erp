@@ -62,7 +62,7 @@ function PasswordModal({ open, onClose }: { open: boolean; onClose: () => void }
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { l, can, company, trading, lang, t } = useApp();
+  const { l, can, company, trading, lang, t, user } = useApp();
   const path = usePathname();
   const [msgUnread, setMsgUnread] = useState(0);
   useEffect(() => {
@@ -72,7 +72,25 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     const i = setInterval(load, 30000);
     return () => { alive = false; clearInterval(i); };
   }, [path]);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Collapsed sidebar groups persist in the user's server preferences
+  // (key "sidebar") with a localStorage mirror — they must survive reloads.
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    const saved = (user?.preferences?.sidebar?.collapsed ?? {}) as Record<string, boolean>;
+    return saved && typeof saved === "object" ? saved : {};
+  });
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("rateena-sidebar-collapsed");
+      if (raw) { const saved = JSON.parse(raw) as Record<string, boolean>; setCollapsed((prev) => ({ ...saved, ...prev })); }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggleGroup = (key: string) => {
+    const next = { ...collapsed, [key]: !collapsed[key] };
+    setCollapsed(next);
+    try { localStorage.setItem("rateena-sidebar-collapsed", JSON.stringify(next)); } catch {}
+    act("prefs.save", { key: "sidebar", value: { collapsed: next } }).catch(() => {});
+  };
   const sp = useSearchParams();
   const full = path + (sp.toString() ? "?" + sp.toString() : "");
   const isActive = (href: string) => (href.includes("?") ? full === href : path === href || (href !== "/dashboard" && path.startsWith(href + "/")) && !(href === "/r/contracts" && full.includes("type=maintenance")));
@@ -98,7 +116,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           const closed = collapsed[g.key];
           return (
             <div key={g.key} className="nav-group-solar">
-              <button type="button" className="nav-label-solar" aria-expanded={!closed} onClick={() => setCollapsed((s) => ({ ...s, [g.key]: !s[g.key] }))}>
+              <button type="button" className="nav-label-solar" aria-expanded={!closed} onClick={() => toggleGroup(g.key)}>
                 <span>{l(g.title)}</span>
                 <Icon name="ChevronDown" size={13} className={`transition-transform duration-200 ${closed ? "-rotate-90 rtl:rotate-90" : ""}`} />
               </button>
