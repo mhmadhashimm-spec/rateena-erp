@@ -17,7 +17,7 @@ const BASE = process.env.SEED_BASE || "http://localhost:3000";
 const MARK = "[DEMO6M]";
 const env = Object.fromEntries(fs.readFileSync(new URL("../.env.local", import.meta.url), "utf8")
   .split("\n").filter((l) => l.includes("=")).map((l) => { const i = l.indexOf("="); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
-const pg = new Client({ connectionString: env.DATABASE_URL });
+const pg = new Client({ connectionString: process.env.SEED_DATABASE_URL || env.DATABASE_URL });
 await pg.connect();
 
 const r2 = (n) => Math.round(n * 100) / 100;
