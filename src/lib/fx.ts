@@ -8,8 +8,12 @@ import { q1, num, type Db } from "@/lib/sql";
  * USD by default). Conversion goes via SDG:
  *   amount_doc = amount_price × rate(price) / rate(doc)
  * If either rate is 0 (board not set yet), the raw amount is used unchanged —
- * fully backward compatible with pre-FX data. Saved document lines never
- * change: they store the converted price from the day they were saved.
+ * fully backward compatible with pre-FX data. Issued/posted documents never
+ * change: they store the converted price from the day they were issued.
+ * Editable (draft) documents reprice to today's board when reopened in the
+ * UI (DocDetail scales each line by newList/storedList, preserving its
+ * ratio over the list price), and product prices are always displayed
+ * converted at today's rate (ResourceList Cell).
  */
 export interface FxRates { usd: number; aed: number; doc: string }
 

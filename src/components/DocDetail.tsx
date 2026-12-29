@@ -36,7 +36,7 @@ function LineEditor({ kind, lines, setLines }: { kind: "sales" | "purchase"; lin
     const d = await call(`/api/r/products/${pid}`);
     const p = d.row;
     const raw = kind === "sales" ? p.salePrice : p.costPrice;
-    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: conv(raw, p.priceCurrency), listPrice: conv(p.salePrice, p.priceCurrency), priceCurrency: p.priceCurrency ?? null, origPrice: raw });
+    upd(i, { productId: pid, description: `${p.name} (${p.sku})`, unitPrice: conv(raw, p.priceCurrency), listPrice: conv(raw, p.priceCurrency), priceCurrency: p.priceCurrency ?? null, origPrice: raw });
   };
   const unlimited = !!user?.perms?.includes("*");
   // Seller price band hint: floor = list price, cap = list + user's allowed %.
@@ -130,7 +130,7 @@ function ReceiveModal({ po, lines, onClose, onDone }: { po: any; lines: Line[]; 
 export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; resource: string; id: number }) {
   const r = RES[resource];
   const docType = DOCTYPE[resource];
-  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, currency } = useApp();
+  const { t, l, can, money, n, company, trading, companyPhone, companyEmail, companyWebsite, currency, fxRate, aedRate } = useApp();
   const router = useRouter();
   const { run, busy } = useRun();
   const { data, error, loading, reload } = useFetch(`/api/r/${resource}/${id}`);
@@ -145,7 +145,31 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const [newDoc, setNewDoc] = useState<any>(null);
   const row = data?.row;
   useEffect(() => { if (row) setHead({ discountAmount: row.discountAmount ?? 0, taxRate: row.taxRate ?? 0 }); }, [row]);
-  useEffect(() => { if (lines.data) setDraft(lines.data.rows.map((x: any) => ({ id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice, priceCurrency: x.priceCurrency }))); }, [lines.data]);
+  useEffect(() => {
+    if (!lines.data) return;
+    const st = String(row?.status ?? "");
+    const isEd = kind === "sales" ? st === "draft" : docType === "quote" ? st !== "selected" : st === "draft";
+    const rateOf = (c: string) => (c === "SDG" ? 1 : c === "USD" ? fxRate : c === "AED" ? aedRate : 0);
+    const dcu = String(currency || "USD").toUpperCase();
+    setDraft(lines.data.rows.map((x: any) => {
+      const base: Line = { id: x.id, productId: x.productId, description: x.description, quantity: x.quantity, unitPrice: x.unitPrice, discountPct: x.discountPct, receivedQty: x.receivedQty, trackSerial: x.trackSerial, listPrice: x.listPrice, priceCurrency: x.priceCurrency };
+      // Reprice editable (draft) lines at today's board rate: scale by
+      // newList/storedList so each line keeps its ratio over the list price.
+      // Issued documents are read-only and never reach this branch.
+      const pc = String(x.priceCurrency ?? "").toUpperCase();
+      if (!isEd || !x.productId || !pc || pc === dcu) return base;
+      const raw = kind === "sales" ? Number(x.salePrice) : Number(x.costPrice);
+      const t1 = rateOf(pc), t2 = rateOf(dcu);
+      const oldList = Number(x.listPrice);
+      if (!(raw > 0) || !t1 || !t2 || !(oldList > 0)) return base;
+      const newList = r2(raw * (t1 / t2));
+      const factor = newList / oldList;
+      if (!(factor > 0) || Math.abs(factor - 1) < 0.0001) return base;
+      const newUnit = r2(Number(x.unitPrice) * factor);
+      return { ...base, unitPrice: newUnit, listPrice: newList, priceCurrency: pc, origPrice: r2(newUnit / (t1 / t2)) };
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines.data, data?.row?.status]);
   if (error) return <ErrorBox msg={error} retry={reload} />;
   if (!row || !draft) return <Loading />;
   const status = row.status as string;
@@ -283,7 +307,10 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
       {tab === "lines" && (
         <div className="grid xl:grid-cols-[1fr_320px] print:grid-cols-1 gap-4 items-start">
           <div className="card card-pad anim-up">
-            {editable && canUpdate ? <LineEditor kind={kind} lines={draft} setLines={setDraft} /> : (
+            {editable && canUpdate ? <>
+              <div className="text-[12px] text-muted mb-3 leading-relaxed">{t("Product lines priced in USD/AED are repriced at today's board rate below. Change the rates any time from Administration → Exchange rates today; issued documents stay unchanged.", "بنود المنتجات المسعّرة بالدولار/الدرهم أُعيد تسعيرها بسعر اليوم أدناه. غيّر الأسعار في أي وقت من الإدارة ← أسعار العملات اليوم؛ والمستندات الصادرة تبقى كما هي.")} <Link href="/admin/settings#fx-rates" className="font-semibold text-sun-600 hover:underline">{t("Edit today's rates", "تعديل أسعار اليوم")}</Link></div>
+              <LineEditor kind={kind} lines={draft} setLines={setDraft} />
+            </> : (
               <div className="overflow-x-auto"><table className="tbl"><thead><tr><th className="num">#</th><th>{t("Description", "الوصف")}</th><th className="num">{t("Qty", "الكمية")}</th><th className="num">{t("Unit price", "سعر الوحدة")}</th>{kind === "sales" && <th className="num">{t("Disc. %", "خصم %")}</th>}{resource === "purchase_orders" && <th className="num">{t("Received", "المستلم")}</th>}<th className="num">{t("Total", "الإجمالي")}</th></tr></thead>
                 <tbody>{lines.data.rows.map((x: any, i: number) => <tr key={x.id}><td className="num">{i + 1}</td><td>{x.description}</td><td className="num">{x.quantity}</td><td className="num">{money(x.unitPrice)}</td>{kind === "sales" && <td className="num">{x.discountPct}</td>}{resource === "purchase_orders" && <td className="num">{x.receivedQty}</td>}<td className="num font-semibold">{money(x.lineTotal)}</td></tr>)}</tbody></table>
                 {!lines.data.rows.length && <Empty />}</div>

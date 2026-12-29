@@ -848,6 +848,7 @@ export const purchaseLines = pgTable("purchase_lines", {
   description: text("description").notNull(),
   quantity: qty("quantity"),
   unitPrice: money("unit_price"),
+  listPrice: money("list_price"),
   lineTotal: money("line_total"),
   receivedQty: qty("received_qty"),
   sortOrder: integer("sort_order").notNull().default(0),

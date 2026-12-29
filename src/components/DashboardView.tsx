@@ -61,7 +61,7 @@ function KpiCard({ icon, label, value, sub, d, invert, tone = "sun", spark, spar
 }
 
 export function DashboardView({ data, finance, prefs, setup, linked = true }: { data: any; finance: boolean; prefs: { hidden?: string[]; order?: string[] }; setup: Record<string, number>; linked?: boolean }) {
-  const { t, w, money, n, can, user, company, lang, fxRate } = useApp();
+  const { t, w, money, n, can, user, company, lang, fxRate, aedRate } = useApp();
   const { run } = useRun();
   const [hidden, setHidden] = useState<string[]>(prefs.hidden ?? []);
   const [order, setOrder] = useState<string[]>([...(prefs.order ?? []).filter((x) => (WIDGETS as readonly string[]).includes(x)), ...WIDGETS.filter((x) => !(prefs.order ?? []).includes(x))]);
@@ -185,18 +185,25 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
           <button type="button" className="btn" onClick={() => setCust(true)}><Icon name="SlidersHorizontal" size={16} />{t("Customize", "تخصيص")}</button>
         </div>
       </div>
-      {(quick.length > 0 || fxRate > 0) && (
+      {(quick.length > 0 || fxRate > 0 || aedRate > 0 || can("admin.update")) && (
         <div className="flex flex-wrap gap-2 mb-5 anim-up no-print">
           {quick.map(([label, href]) => (
             <Link key={href} href={href} className="btn btn-sm">
               <Icon name="Plus" size={14} className="text-sun-600" />{label}
             </Link>
           ))}
-          {fxRate > 0 && (
-            <span className="btn btn-sm pointer-events-none" style={{ background: "var(--green-tint)", borderColor: "var(--green-border)", color: "var(--green-ink)", boxShadow: "none" }}>
-              <Icon name="Banknote" size={15} />
-              {t("USD rate today", "الدولار اليوم")} = {n(fxRate)} {t("SDG", "ج.س")}
-            </span>
+          <span className="btn btn-sm pointer-events-none" style={fxRate > 0 ? { background: "var(--green-tint)", borderColor: "var(--green-border)", color: "var(--green-ink)", boxShadow: "none" } : { background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e", boxShadow: "none" }}>
+            <Icon name="Banknote" size={15} />
+            {fxRate > 0 ? <>{t("USD rate today", "الدولار اليوم")} = {n(fxRate)} {t("SDG", "ج.س")}</> : t("USD rate not set", "سعر الدولار غير مضبوط")}
+          </span>
+          <span className="btn btn-sm pointer-events-none" style={aedRate > 0 ? { background: "var(--green-tint)", borderColor: "var(--green-border)", color: "var(--green-ink)", boxShadow: "none" } : { background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e", boxShadow: "none" }}>
+            <Icon name="Banknote" size={15} />
+            {aedRate > 0 ? <>{t("AED rate today", "الدرهم اليوم")} = {n(aedRate)} {t("SDG", "ج.س")}</> : t("AED rate not set", "سعر الدرهم غير مضبوط")}
+          </span>
+          {can("admin.update") && (
+            <Link href="/admin/settings#fx-rates" className="btn btn-sm btn-primary">
+              <Icon name="Settings" size={14} />{t("Edit today's rates", "تعديل أسعار اليوم")}
+            </Link>
           )}
         </div>
       )}

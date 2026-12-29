@@ -9,11 +9,21 @@ import { Icon } from "@/components/icons";
 import { NAV } from "@/lib/nav";
 
 export function Cell({ f, row, refs }: { f: F; row: any; refs: Record<string, Record<string, string>> }) {
-  const { money, n, dt, t } = useApp();
+  const { money, n, dt, t, fxRate, aedRate, currency } = useApp();
   const v = row[f.k];
   if (v == null || v === "") return <span className="text-muted">—</span>;
   switch (f.t) {
-    case "money": return <span className="num">{money(v)}</span>;
+    case "money": {
+      // Product prices are entered in their own currency — display the SDG
+      // equivalent at today's board rate as the main price (original beside it).
+      const pc = String(row.priceCurrency ?? "").toUpperCase();
+      if (String(currency).toUpperCase() === "SDG" && (f.k === "salePrice" || f.k === "costPrice") && pc && pc !== "SDG") {
+        const rate = pc === "USD" ? fxRate : pc === "AED" ? aedRate : 0;
+        if (rate > 0)
+          return <span className="num">{money(Number(v) * rate)} <span className="text-muted text-[11px]">({n(v, 2)} {pc})</span></span>;
+      }
+      return <span className="num">{money(v)}</span>;
+    }
     case "number": return f.k === "progress" ? <Progress value={Number(v)} /> : <span className="num">{n(v, Number(v) % 1 ? 2 : 0)}</span>;
     case "date": case "datetime": return <span className="whitespace-nowrap tabular-nums">{dt(v)}</span>;
     case "select": return <Badge v={v} />;

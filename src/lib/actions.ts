@@ -87,8 +87,8 @@ async function insertLines(c: PoolClient, kind: "sales" | "purchase", docType: s
       await c.query("INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, discount_pct, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         [docType, docId, l.productId || null, String(l.description).trim(), qty, price, l.listPrice != null ? num(l.listPrice) : null, disc, total, i++]);
     else
-      await c.query("INSERT INTO purchase_lines (doc_type, doc_id, product_id, description, quantity, unit_price, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [docType, docId, l.productId || null, String(l.description).trim(), qty, price, total, i++]);
+      await c.query("INSERT INTO purchase_lines (doc_type, doc_id, product_id, description, quantity, unit_price, list_price, line_total, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [docType, docId, l.productId || null, String(l.description).trim(), qty, price, l.listPrice != null ? num(l.listPrice) : null, total, i++]);
   }
 }
 

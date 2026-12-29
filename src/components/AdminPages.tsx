@@ -92,7 +92,7 @@ export function RolesPage() {
 
 const SETTING_FIELDS: [string, string, string, string][] = [
   ["company_name", "Company name", "اسم الشركة", "text"], ["trading_name", "Trading name", "الاسم التجاري", "text"], ["company_address", "Address", "العنوان", "text"], ["company_phone", "Phone", "الهاتف", "text"], ["company_email", "Email", "البريد الإلكتروني", "text"], ["company_website", "Website", "الموقع الإلكتروني", "text"], ["primary_color", "Primary color (hex)", "اللون الأساسي (hex)", "text"],
-  ["currency", "Currency code", "رمز العملة", "text"], ["usd_rate_sdg", "USD rate today — 1 USD equals (SDG)", "سعر الدولار اليوم — 1 دولار = كم جنيه", "number"], ["aed_rate_sdg", "AED rate today — 1 AED equals (SDG)", "سعر الدرهم اليوم — 1 درهم = كم جنيه", "number"], ["tax_rate", "Default tax rate %", "نسبة الضريبة الافتراضية %", "number"], ["commission_rate", "Sales commission rate %", "نسبة عمولة المبيعات %", "number"],
+  ["tax_rate", "Default tax rate %", "نسبة الضريبة الافتراضية %", "number"], ["commission_rate", "Sales commission rate %", "نسبة عمولة المبيعات %", "number"],
   ["invoice_terms_days", "Invoice payment terms (days)", "مدة سداد الفواتير (يوم)", "number"], ["invoice_due_soon_days", "Alert: invoices due within (days)", "تنبيه: فواتير تستحق خلال (يوم)", "number"], ["supplier_due_days", "Alert: supplier invoices due within (days)", "تنبيه: فواتير الموردين تستحق خلال (يوم)", "number"], ["quote_followup_days", "Alert: sent quotes follow-up after (days)", "تنبيه: متابعة عروض الأسعار بعد (يوم)", "number"], ["warranty_alert_days", "Warranty alert (days before expiry)", "تنبيه الضمان (أيام قبل الانتهاء)", "number"], ["backup_retention_days", "Auto-backup retention (days)", "الاحتفاظ بالنسخ التلقائية (يوم)", "number"], ["work_start", "Work start time (HH:MM)", "بداية الدوام (HH:MM)", "text"],
 ];
 export function SettingsPage({ initial }: { initial: Record<string, any> }) {
@@ -102,8 +102,21 @@ export function SettingsPage({ initial }: { initial: Record<string, any> }) {
   return (
     <>
       <PageHeader title={t("System settings", "إعدادات النظام")} />
+      <div id="fx-rates" className="card card-pad max-w-3xl anim-up mb-4 scroll-mt-24" style={{ borderColor: "var(--green-border)", background: "var(--green-tint)" }}>
+        <div className="font-bold text-[16px] flex items-center gap-2" style={{ color: "var(--green-ink)" }}><Icon name="Banknote" size={19} />{t("Today's exchange rates (vs SDG)", "أسعار العملات اليوم (مقابل الجنيه السوداني)")}</div>
+        <p className="text-[12.5px] mt-2 leading-relaxed">{t("Edit the dollar and dirham rates here, inside the system. On save, every product price entered in USD/AED is shown in SDG at the new rate everywhere, and draft invoices, orders and quotes reprice to today's rate when opened. Issued documents keep their printed amounts.", "عدّل سعري الدولار والدرهم هنا من داخل النظام. عند الحفظ يُعرض كل سعر منتج مدخل بالدولار/الدرهم بالجنيه بالسعر الجديد في كل النظام، وتُعاد تسعير المسودات (فواتير وطلبات وعروض) بسعر اليوم عند فتحها. أما المستندات الصادرة فتبقى مبالغها المطبوعة كما هي.")}</p>
+        <div className="grid sm:grid-cols-3 gap-3.5 mt-4">
+          <Field label={t("USD rate today — 1 USD equals (SDG)", "سعر الدولار اليوم — 1 دولار = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={v.usd_rate_sdg ?? ""} onChange={(e) => setV({ ...v, usd_rate_sdg: e.target.value })} disabled={!can("admin.update")} /></Field>
+          <Field label={t("AED rate today — 1 AED equals (SDG)", "سعر الدرهم اليوم — 1 درهم = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={v.aed_rate_sdg ?? ""} onChange={(e) => setV({ ...v, aed_rate_sdg: e.target.value })} disabled={!can("admin.update")} /></Field>
+          <Field label={t("Currency code", "رمز العملة")}><input className="inp" value={v.currency ?? ""} onChange={(e) => setV({ ...v, currency: e.target.value })} disabled={!can("admin.update")} /></Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 mt-4">
+          {Number(v.usd_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 USD ≈ {n(Number(v.usd_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
+          {Number(v.aed_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 AED ≈ {n(Number(v.aed_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
+          {can("admin.update") && <button className="btn btn-primary ms-auto" disabled={busy} onClick={async () => { if (await run(() => act("settings.save", { values: { currency: v.currency, usd_rate_sdg: v.usd_rate_sdg, aed_rate_sdg: v.aed_rate_sdg } }), t("Exchange rates saved — prices updated everywhere", "تم حفظ أسعار العملات — حُدّثت الأسعار في كل النظام"))) setTimeout(() => window.location.reload(), 600); }}>{busy ? <span className="spinner" /> : t("Save rates", "حفظ الأسعار")}</button>}
+        </div>
+      </div>
       <div className="card card-pad max-w-3xl anim-up"><div className="grid sm:grid-cols-2 gap-3.5">{SETTING_FIELDS.map(([k, en, ar, type]) => <Field key={k} label={l([en, ar])}><input className="inp" type={type} step="any" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} disabled={!can("admin.update")} /></Field>)}</div>
-        <p className="text-muted text-[12.5px] mt-4 leading-relaxed">{t("Tip: write today's USD rate here — every price entered in USD will be shown in SDG as the main price (with the USD amount beside it), updating automatically whenever you change the rate.", "ملاحظة: اكتب سعر الدولار اليوم هنا — كل الأسعار المدخلة بالدولار ستُعرض بالجنيه السوداني كسعر رئيسي (وبجانبها قيمة الدولار)، وتتحدث تلقائياً كلما غيّرت السعر.")}{Number(v.usd_rate_sdg) > 0 && <span className="font-bold text-sun-600"> — 100 USD ≈ {n(Number(v.usd_rate_sdg) * 100)} SDG</span>}{Number(v.aed_rate_sdg) > 0 && <span className="font-bold text-sun-600"> · 100 AED ≈ {n(Number(v.aed_rate_sdg) * 100)} SDG</span>}</p>
         {can("admin.update") && <div className="mt-5 flex justify-end"><button className="btn btn-primary" disabled={busy} onClick={async () => { if (await run(() => act("settings.save", { values: v }), t("Settings saved", "تم حفظ الإعدادات"))) setTimeout(() => window.location.reload(), 600); }}>{t("Save settings", "حفظ الإعدادات")}</button></div>}</div>
     </>
   );
