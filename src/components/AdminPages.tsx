@@ -95,29 +95,63 @@ const SETTING_FIELDS: [string, string, string, string][] = [
   ["tax_rate", "Default tax rate %", "نسبة الضريبة الافتراضية %", "number"], ["commission_rate", "Sales commission rate %", "نسبة عمولة المبيعات %", "number"],
   ["invoice_terms_days", "Invoice payment terms (days)", "مدة سداد الفواتير (يوم)", "number"], ["invoice_due_soon_days", "Alert: invoices due within (days)", "تنبيه: فواتير تستحق خلال (يوم)", "number"], ["supplier_due_days", "Alert: supplier invoices due within (days)", "تنبيه: فواتير الموردين تستحق خلال (يوم)", "number"], ["quote_followup_days", "Alert: sent quotes follow-up after (days)", "تنبيه: متابعة عروض الأسعار بعد (يوم)", "number"], ["warranty_alert_days", "Warranty alert (days before expiry)", "تنبيه الضمان (أيام قبل الانتهاء)", "number"], ["backup_retention_days", "Auto-backup retention (days)", "الاحتفاظ بالنسخ التلقائية (يوم)", "number"], ["work_start", "Work start time (HH:MM)", "بداية الدوام (HH:MM)", "text"],
 ];
+export function ExchangeRatesCard({ initial }: { initial: Record<string, any> }) {
+  const { t, can, n } = useApp();
+  const { run, busy } = useRun();
+  const [fx, setFx] = useState({ usd_rate_sdg: initial.usd_rate_sdg ?? "", aed_rate_sdg: initial.aed_rate_sdg ?? "", currency: initial.currency ?? "SDG" });
+  const set = (k: string, val: any) => setFx((p) => ({ ...p, [k]: val }));
+  return (
+    <div id="fx-rates" className="card card-pad max-w-3xl anim-up mb-4 scroll-mt-24" style={{ borderColor: "var(--green-border)", background: "var(--green-tint)" }}>
+      <div className="font-bold text-[16px] flex items-center gap-2" style={{ color: "var(--green-ink)" }}><Icon name="Banknote" size={19} />{t("Today's exchange rates (vs SDG)", "أسعار العملات اليوم (مقابل الجنيه السوداني)")}</div>
+      <p className="text-[12.5px] mt-2 leading-relaxed">{t("Edit the dollar and dirham rates here, inside the system. On save, every product price entered in USD/AED is shown in SDG at the new rate everywhere, and draft invoices, orders and quotes reprice to today's rate when opened. Issued documents keep their printed amounts.", "عدّل سعري الدولار والدرهم هنا من داخل النظام. عند الحفظ يُعرض كل سعر منتج مدخل بالدولار/الدرهم بالجنيه بالسعر الجديد في كل النظام، وتُعاد تسعير المسودات (فواتير وطلبات وعروض) بسعر اليوم عند فتحها. أما المستندات الصادرة فتبقى مبالغها المطبوعة كما هي.")}</p>
+      <div className="grid sm:grid-cols-3 gap-3.5 mt-4">
+        <Field label={t("USD rate today — 1 USD equals (SDG)", "سعر الدولار اليوم — 1 دولار = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={fx.usd_rate_sdg} onChange={(e) => set("usd_rate_sdg", e.target.value)} disabled={!can("admin.update")} /></Field>
+        <Field label={t("AED rate today — 1 AED equals (SDG)", "سعر الدرهم اليوم — 1 درهم = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={fx.aed_rate_sdg} onChange={(e) => set("aed_rate_sdg", e.target.value)} disabled={!can("admin.update")} /></Field>
+        <Field label={t("Currency code", "رمز العملة")}><input className="inp" value={fx.currency} onChange={(e) => set("currency", e.target.value)} disabled={!can("admin.update")} /></Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 mt-4">
+        {Number(fx.usd_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 USD ≈ {n(Number(fx.usd_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
+        {Number(fx.aed_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 AED ≈ {n(Number(fx.aed_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
+        {can("admin.update") && <button className="btn btn-primary ms-auto" disabled={busy} onClick={async () => { if (await run(() => act("settings.save", { values: fx }), t("Exchange rates saved — prices updated everywhere", "تم حفظ أسعار العملات — حُدّثت الأسعار في كل النظام"))) setTimeout(() => window.location.reload(), 600); }}>{busy ? <span className="spinner" /> : t("Save rates", "حفظ الأسعار")}</button>}
+      </div>
+    </div>
+  );
+}
+
+export function FxPage({ initial }: { initial: Record<string, any> }) {
+  const { t } = useApp();
+  return (
+    <>
+      <PageHeader title={t("Today's exchange rates", "أسعار العملات اليوم")} subtitle={t("Set today's dollar and dirham rates against the Sudanese pound. Saving updates all prices in the system immediately.", "اضبط سعري الدولار والدرهم اليوم مقابل الجنيه السوداني. الحفظ يحدّث كل الأسعار في النظام فورًا.")} />
+      <ExchangeRatesCard initial={initial} />
+      <div className="card card-pad max-w-3xl anim-up">
+        <div className="font-bold mb-2">{t("How the new rates apply", "كيف تنعكس الأسعار الجديدة؟")}</div>
+        <ul className="text-[13px] leading-loose text-muted list-disc ps-5 space-y-1">
+          <li>{t("Product prices entered in USD/AED are displayed in SDG at the new rate everywhere (products list and product page), with the original amount beside them.", "أسعار المنتجات المدخلة بالدولار/الدرهم تُعرض بالجنيه بالسعر الجديد في كل مكان (قائمة المنتجات وصفحة المنتج)، وبجانبها القيمة الأصلية.")}</li>
+          <li>{t("New lines added to invoices, orders and quotes convert at today's rate automatically.", "البنود الجديدة المضافة للفواتير والطلبات وعروض الأسعار تُحوَّل بسعر اليوم تلقائيًا.")}</li>
+          <li>{t("Draft documents reprice to today's rate when you open their lines — press \"Save line items\" to lock the new prices in.", "المستندات في حالة مسودة تُعاد تسعيرها بسعر اليوم عند فتح بنودها — اضغط «حفظ البنود» لتثبيت الأسعار الجديدة.")}</li>
+          <li>{t("Issued documents keep their printed amounts (they are posted in the accounts and cannot change afterwards).", "المستندات الصادرة تبقى مبالغها المطبوعة كما هي (مرحّلة في الحسابات ولا تتغير بعد صدورها).")}</li>
+        </ul>
+      </div>
+    </>
+  );
+}
+
 export function SettingsPage({ initial }: { initial: Record<string, any> }) {
-  const { t, l, can, n } = useApp();
+  const { t, l, can } = useApp();
   const { run, busy } = useRun();
   const [v, setV] = useState<Record<string, any>>(initial);
+  const saveMain = async () => {
+    const rest = { ...v };
+    delete rest.usd_rate_sdg; delete rest.aed_rate_sdg; delete rest.currency;
+    if (await run(() => act("settings.save", { values: rest }), t("Settings saved", "تم حفظ الإعدادات"))) setTimeout(() => window.location.reload(), 600);
+  };
   return (
     <>
       <PageHeader title={t("System settings", "إعدادات النظام")} />
-      <div id="fx-rates" className="card card-pad max-w-3xl anim-up mb-4 scroll-mt-24" style={{ borderColor: "var(--green-border)", background: "var(--green-tint)" }}>
-        <div className="font-bold text-[16px] flex items-center gap-2" style={{ color: "var(--green-ink)" }}><Icon name="Banknote" size={19} />{t("Today's exchange rates (vs SDG)", "أسعار العملات اليوم (مقابل الجنيه السوداني)")}</div>
-        <p className="text-[12.5px] mt-2 leading-relaxed">{t("Edit the dollar and dirham rates here, inside the system. On save, every product price entered in USD/AED is shown in SDG at the new rate everywhere, and draft invoices, orders and quotes reprice to today's rate when opened. Issued documents keep their printed amounts.", "عدّل سعري الدولار والدرهم هنا من داخل النظام. عند الحفظ يُعرض كل سعر منتج مدخل بالدولار/الدرهم بالجنيه بالسعر الجديد في كل النظام، وتُعاد تسعير المسودات (فواتير وطلبات وعروض) بسعر اليوم عند فتحها. أما المستندات الصادرة فتبقى مبالغها المطبوعة كما هي.")}</p>
-        <div className="grid sm:grid-cols-3 gap-3.5 mt-4">
-          <Field label={t("USD rate today — 1 USD equals (SDG)", "سعر الدولار اليوم — 1 دولار = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={v.usd_rate_sdg ?? ""} onChange={(e) => setV({ ...v, usd_rate_sdg: e.target.value })} disabled={!can("admin.update")} /></Field>
-          <Field label={t("AED rate today — 1 AED equals (SDG)", "سعر الدرهم اليوم — 1 درهم = كم جنيه")}><input className="inp" type="number" step="any" min="0" value={v.aed_rate_sdg ?? ""} onChange={(e) => setV({ ...v, aed_rate_sdg: e.target.value })} disabled={!can("admin.update")} /></Field>
-          <Field label={t("Currency code", "رمز العملة")}><input className="inp" value={v.currency ?? ""} onChange={(e) => setV({ ...v, currency: e.target.value })} disabled={!can("admin.update")} /></Field>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 mt-4">
-          {Number(v.usd_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 USD ≈ {n(Number(v.usd_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
-          {Number(v.aed_rate_sdg) > 0 && <span className="font-bold text-sun-600 text-[13px]">100 AED ≈ {n(Number(v.aed_rate_sdg) * 100)} {t("SDG", "ج.س")}</span>}
-          {can("admin.update") && <button className="btn btn-primary ms-auto" disabled={busy} onClick={async () => { if (await run(() => act("settings.save", { values: { currency: v.currency, usd_rate_sdg: v.usd_rate_sdg, aed_rate_sdg: v.aed_rate_sdg } }), t("Exchange rates saved — prices updated everywhere", "تم حفظ أسعار العملات — حُدّثت الأسعار في كل النظام"))) setTimeout(() => window.location.reload(), 600); }}>{busy ? <span className="spinner" /> : t("Save rates", "حفظ الأسعار")}</button>}
-        </div>
-      </div>
+      <ExchangeRatesCard initial={initial} />
       <div className="card card-pad max-w-3xl anim-up"><div className="grid sm:grid-cols-2 gap-3.5">{SETTING_FIELDS.map(([k, en, ar, type]) => <Field key={k} label={l([en, ar])}><input className="inp" type={type} step="any" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} disabled={!can("admin.update")} /></Field>)}</div>
-        {can("admin.update") && <div className="mt-5 flex justify-end"><button className="btn btn-primary" disabled={busy} onClick={async () => { if (await run(() => act("settings.save", { values: v }), t("Settings saved", "تم حفظ الإعدادات"))) setTimeout(() => window.location.reload(), 600); }}>{t("Save settings", "حفظ الإعدادات")}</button></div>}</div>
+        {can("admin.update") && <div className="mt-5 flex justify-end"><button className="btn btn-primary" disabled={busy} onClick={saveMain}>{t("Save settings", "حفظ الإعدادات")}</button></div>}</div>
     </>
   );
 }

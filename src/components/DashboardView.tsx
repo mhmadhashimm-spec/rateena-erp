@@ -201,7 +201,7 @@ export function DashboardView({ data, finance, prefs, setup, linked = true }: { 
             {aedRate > 0 ? <>{t("AED rate today", "الدرهم اليوم")} = {n(aedRate)} {t("SDG", "ج.س")}</> : t("AED rate not set", "سعر الدرهم غير مضبوط")}
           </span>
           {can("admin.update") && (
-            <Link href="/admin/settings#fx-rates" className="btn btn-sm btn-primary">
+            <Link href="/admin/fx" className="btn btn-sm btn-primary">
               <Icon name="Settings" size={14} />{t("Edit today's rates", "تعديل أسعار اليوم")}
             </Link>
           )}
