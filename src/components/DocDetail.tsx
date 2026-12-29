@@ -12,7 +12,7 @@ import { DocumentsPanel } from "@/components/DocumentsPanel";
 import { History } from "@/components/GenericDetail";
 import { PaymentModal } from "@/components/modals";
 
-const DOCTYPE: Record<string, string> = { quotes: "quote", sales_orders: "order", invoices: "invoice", purchase_requests: "request", supplier_quotes: "quote", purchase_orders: "order" };
+const DOCTYPE: Record<string, string> = { quotes: "quote", sales_orders: "order", invoices: "invoice", proforma_invoices: "proforma", purchase_requests: "request", supplier_quotes: "quote", purchase_orders: "order" };
 const APPROVAL: Record<string, string> = { quotes: "quote", purchase_orders: "purchase_order", purchase_requests: "purchase_request" };
 type Line = { productId: number | null; description: string; quantity: any; unitPrice: any; discountPct?: any; receivedQty?: number; id?: number; trackSerial?: boolean };
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -147,10 +147,12 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
     if (status === "approved" && canUpdate) btn("snt", t("Mark as sent", "تحديد كمرسل"), () => trans("sent", t("Updated", "تم التحديث")));
     if (status === "sent" && canUpdate) { btn("acc", t("Accepted", "تم القبول"), () => trans("accepted", t("Updated", "تم التحديث"))); btn("rej", t("Rejected", "مرفوض"), () => trans("rejected", t("Updated", "تم التحديث")), "btn-danger"); }
     if (["approved", "sent", "accepted"].includes(status) && can("sales.create")) btn("cv", t("Convert to sales order", "تحويل إلى طلب بيع"), () => go(t("Order created", "تم إنشاء الطلب"), "quote.convert", { id }, (x) => router.push(`/r/sales_orders/${x.id}`)));
+    if (!["converted", "rejected", "expired"].includes(status) && can("sales.create")) btn("pfq", t("Proforma invoice", "فاتورة مبدئية"), () => go(t("Proforma created", "تم إنشاء الفاتورة المبدئية"), "quote.toProforma", { id }, (x) => router.push(`/r/proforma_invoices/${x.id}`)), "btn");
   }
   if (resource === "sales_orders") {
     if (status === "draft" && canUpdate) { btn("c", t("Confirm order", "تأكيد الطلب"), () => trans("confirmed", t("Confirmed", "تم التأكيد"))); }
     if (["confirmed", "in_progress", "completed"].includes(status) && can("sales.create")) { btn("inv", t("Create invoice", "إنشاء فاتورة"), () => go(t("Invoice created", "تم إنشاء الفاتورة"), "order.toInvoice", { id }, (x) => router.push(`/r/invoices/${x.id}`))); btn("pb", t("Progress billing %", "فاتورة دفعة %"), () => setModal("pct"), "btn"); }
+    if (["draft", "confirmed", "in_progress", "completed"].includes(status) && can("sales.create")) btn("pf", t("Proforma invoice", "فاتورة مبدئية"), () => go(t("Proforma created", "تم إنشاء الفاتورة المبدئية"), "order.toProforma", { id }, (x) => router.push(`/r/proforma_invoices/${x.id}`)), "btn");
     if (status === "confirmed" && canUpdate) btn("ip", t("Start execution", "بدء التنفيذ"), () => trans("in_progress", t("Updated", "تم التحديث")), "btn");
     if (status === "in_progress" && canUpdate) btn("cp", t("Mark completed", "تحديد كمكتمل"), () => trans("completed", t("Updated", "تم التحديث")), "btn");
     if (["draft", "confirmed"].includes(status) && canUpdate) btn("cx", t("Cancel order", "إلغاء الطلب"), () => trans("cancelled", t("Cancelled", "تم الإلغاء")), "btn-danger");
@@ -158,8 +160,13 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const outstanding = r2((row.total ?? 0) - (row.paidAmount ?? 0));
   if (resource === "invoices") {
     if (status === "draft" && canUpdate) btn("is", t("Issue invoice", "إصدار الفاتورة"), () => go(t("Invoice issued & posted to ledger", "تم إصدار الفاتورة وترحيلها"), "invoice.issue", { id }));
+    if (status === "draft" && can("sales.create")) btn("pf", t("Create proforma", "إنشاء فاتورة مبدئية"), () => go(t("Proforma created", "تم إنشاء الفاتورة المبدئية"), "invoice.toProforma", { id }, (x) => router.push(`/r/proforma_invoices/${x.id}`)), "btn");
     if (["issued", "partial"].includes(status) && can("finance.create")) btn("pay", t("Record payment", "تسجيل دفعة"), () => setModal("pay"));
     if (status === "issued" && row.paidAmount === 0 && can("sales.approve")) btn("vd", t("Void", "إلغاء الفاتورة"), () => setModal("void"), "btn-danger");
+  }
+  if (resource === "proforma_invoices") {
+    if (status === "draft" && canUpdate) btn("pfi", t("Issue proforma", "اعتماد المبدئية"), () => go(t("Proforma issued", "تم اعتماد الفاتورة المبدئية"), "proforma.issue", { id }));
+    if (status === "issued" && can("sales.approve")) btn("pfv", t("Void proforma", "إلغاء المبدئية"), () => go(t("Proforma voided", "تم إلغاء الفاتورة المبدئية"), "proforma.void", { id }), "btn-danger");
   }
   if (resource === "purchase_requests") {
     if (["draft", "rejected"].includes(status) && canUpdate) btn("s", t("Submit for approval", "إرسال للاعتماد"), submitAppr);
@@ -189,6 +196,11 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
         subtitle={<>{partyName && <Link href={`/r/${party.res}/${row[party.key]}`} className="text-info hover:underline">{partyName}</Link>}</>}
         actions={<>{A}<button className="btn btn-sm" onClick={() => window.print()}><Icon name="Printer" size={15} />{t("Print / PDF", "طباعة / PDF")}</button>{canUpdate && ["draft", "received"].includes(status) && <button className="btn btn-sm" onClick={() => setEdit(true)}><Icon name="Pencil" size={15} />{t("Edit", "تعديل")}</button>}{can(resPerm(r, "delete")) && status === "draft" && <button className="btn btn-sm btn-danger" onClick={() => setDel(true)}><Icon name="Trash2" size={15} /></button>}</>}
       />
+      {resource === "proforma_invoices" && (
+        <div className="no-print mb-4 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+          {t("Preliminary document — not a tax invoice and not posted to the ledger. Use the final invoice for accounting.", "مستند مبدئي — ليست فاتورة ضريبية ولا تُقيَّد محاسبيًا. للقيود المحاسبية استخدم الفاتورة النهائية.")}
+        </div>
+      )}
       <div className="hidden print:block mb-4 pb-3 border-b-2 border-[#49d819]">
         <div className="flex items-center gap-3">
           <img src="/brand/rateena-logo.png" alt="Rateena" className="h-14 w-14 object-contain rounded-lg bg-[#060708] p-1" />
@@ -198,6 +210,15 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
             {(companyPhone || companyEmail || companyWebsite) ? <div className="text-[11px] text-neutral-500">{[companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</div> : null}
           </div>
         </div>
+        {resource === "proforma_invoices" && (
+          <div className="mt-3 border-2 border-dashed border-[#49d819] px-3 py-2 text-center">
+            <div className="text-xl font-extrabold tracking-wide">{t("PROFORMA INVOICE", "فاتورة مبدئية")}</div>
+            <div className="text-[11px] text-neutral-500">
+              {t("Preliminary document — not a tax invoice and not posted to the ledger", "مستند مبدئي — ليست فاتورة ضريبية ولا تُقيَّد في دفتر الأستاذ")}
+              {row.validUntil ? ` · ${t("Valid until", "صالح حتى")}: ${row.validUntil}` : ""}
+            </div>
+          </div>
+        )}
       </div>
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === "lines" && (

@@ -109,7 +109,7 @@ export async function issueMaterial(c: Db, o: { productId: number; warehouseId: 
   return mv;
 }
 
-const SALES_TABLE: Record<string, string> = { quote: "quotes", order: "sales_orders", invoice: "invoices" };
+const SALES_TABLE: Record<string, string> = { quote: "quotes", order: "sales_orders", invoice: "invoices", proforma: "proforma_invoices" };
 export const salesTable = (docType: string) => {
   const t = SALES_TABLE[docType];
   if (!t) throw bad("Unknown document type");

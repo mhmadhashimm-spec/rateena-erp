@@ -623,6 +623,28 @@ export const salesLines = pgTable("sales_lines", {
   sortOrder: integer("sort_order").notNull().default(0),
 }, (t) => [index("sl_doc").on(t.docType, t.docId)]);
 
+export const proformaInvoices = pgTable("proforma_invoices", {
+  id: serial("id").primaryKey(),
+  number: text("number").notNull().unique(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  orderId: integer("order_id").references(() => salesOrders.id),
+  quoteId: integer("quote_id").references(() => quotes.id),
+  invoiceId: integer("invoice_id").references(() => invoices.id),
+  projectId: integer("project_id").references(() => projects.id),
+  status: text("status").notNull().default("draft"),
+  issueDate: d("issue_date").notNull(),
+  validUntil: d("valid_until"),
+  subtotal: money("subtotal"),
+  discountAmount: money("discount_amount"),
+  taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+  taxAmount: money("tax_amount"),
+  total: money("total"),
+  salesRepId: integer("sales_rep_id").references(() => users.id),
+  notes: text("notes"),
+  terms: text("terms"),
+  createdAt: created(),
+});
+
 export const commissions = pgTable("commissions", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id),

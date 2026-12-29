@@ -236,6 +236,111 @@ export const ACTIONS: Record<string, ActionDef> = {
       return { ok: true };
     },
   },
+  "order.toProforma": {
+    perm: "sales.create",
+    run: async ({ c, user, body }) => {
+      const o = await q1("SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE", [int(body.id)], c);
+      if (!o) throw new ApiError(404, "Sales order not found");
+      if (!["draft", "confirmed", "in_progress", "completed"].includes(o.status)) throw bad("Cancelled orders cannot be converted to a proforma invoice");
+      const pct = num(body.percent);
+      if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
+      const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
+      const number = await nextNumber(c, "PF");
+      const pf = await q1(
+        `INSERT INTO proforma_invoices (number, customer_id, order_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [number, o.customerId, o.id, o.quoteId, o.projectId, today(), addDays(today(), days), pct ? 0 : o.discountAmount, o.taxRate, o.salesRepId ?? user.id, body.notes ?? o.notes], c);
+      if (!pct) {
+        await c.query(
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='order' AND doc_id=$2`, [pf.id, o.id]);
+      } else {
+        const net = num(o.subtotal) - num(o.discountAmount);
+        const amount = r2((net * pct) / 100);
+        if (!(amount > 0)) throw bad("Proforma amount must be greater than zero");
+        await insertLines(c, "sales", "proforma", pf.id, [{ description: `${pct}% progress billing — order ${o.number}`, quantity: 1, unitPrice: amount }]);
+      }
+      await recalcSales(c, "proforma", pf.id);
+      return { id: pf.id };
+    },
+  },
+  "quote.toProforma": {
+    perm: "sales.create",
+    run: async ({ c, user, body }) => {
+      const qt = await q1("SELECT * FROM quotes WHERE id=$1 FOR UPDATE", [int(body.id)], c);
+      if (!qt) throw new ApiError(404, "Quotation not found");
+      if (!["draft", "pending_approval", "approved", "sent", "accepted"].includes(qt.status)) throw bad("This quotation can no longer be converted to a proforma invoice");
+      const pct = num(body.percent);
+      if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
+      const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
+      const number = await nextNumber(c, "PF");
+      const pf = await q1(
+        `INSERT INTO proforma_invoices (number, customer_id, quote_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes, terms)
+         VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [number, qt.customerId, qt.id, qt.projectId, today(), addDays(today(), days), pct ? 0 : qt.discountAmount, qt.taxRate, qt.salesRepId ?? user.id, body.notes ?? qt.notes, qt.terms], c);
+      if (!pct) {
+        await c.query(
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='quote' AND doc_id=$2`, [pf.id, qt.id]);
+      } else {
+        const net = num(qt.subtotal) - num(qt.discountAmount);
+        const amount = r2((net * pct) / 100);
+        if (!(amount > 0)) throw bad("Proforma amount must be greater than zero");
+        await insertLines(c, "sales", "proforma", pf.id, [{ description: `${pct}% progress billing — quotation ${qt.number}`, quantity: 1, unitPrice: amount }]);
+      }
+      await recalcSales(c, "proforma", pf.id);
+      return { id: pf.id };
+    },
+  },
+  "invoice.toProforma": {
+    perm: "sales.create",
+    run: async ({ c, user, body }) => {
+      const inv = await q1("SELECT * FROM invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
+      if (!inv) throw new ApiError(404, "Invoice not found");
+      if (inv.status !== "draft") throw bad("Only draft invoices can be converted to a proforma invoice");
+      const pct = num(body.percent);
+      if (pct < 0 || pct > 100) throw bad("Percent must be between 0 and 100");
+      const days = Math.min(365, Math.max(1, Math.round(num(body.days)) || 30));
+      const number = await nextNumber(c, "PF");
+      const pf = await q1(
+        `INSERT INTO proforma_invoices (number, customer_id, order_id, invoice_id, project_id, status, issue_date, valid_until, discount_amount, tax_rate, sales_rep_id, notes)
+         VALUES ($1,$2,$3,$4,$5,'draft',$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [number, inv.customerId, inv.orderId, inv.id, inv.projectId, today(), addDays(today(), days), pct ? 0 : inv.discountAmount, inv.taxRate, inv.salesRepId ?? user.id, body.notes ?? inv.notes], c);
+      if (!pct) {
+        await c.query(
+          `INSERT INTO sales_lines (doc_type, doc_id, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order)
+           SELECT 'proforma', $1, product_id, description, quantity, unit_price, discount_pct, line_total, sort_order FROM sales_lines WHERE doc_type='invoice' AND doc_id=$2`, [pf.id, inv.id]);
+      } else {
+        const net = num(inv.subtotal) - num(inv.discountAmount);
+        const amount = r2((net * pct) / 100);
+        if (!(amount > 0)) throw bad("Proforma amount must be greater than zero");
+        await insertLines(c, "sales", "proforma", pf.id, [{ description: `${pct}% progress billing — invoice ${inv.number}`, quantity: 1, unitPrice: amount }]);
+      }
+      await recalcSales(c, "proforma", pf.id);
+      return { id: pf.id };
+    },
+  },
+  "proforma.issue": {
+    perm: "sales.update",
+    run: async ({ c, body }) => {
+      const pf = await q1("SELECT * FROM proforma_invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
+      if (!pf) throw new ApiError(404, "Proforma invoice not found");
+      if (pf.status !== "draft") throw bad("Only draft proforma invoices can be issued");
+      if (!(num(pf.total) > 0)) throw bad("Proforma invoice total must be greater than zero");
+      await c.query("UPDATE proforma_invoices SET status='issued' WHERE id=$1", [pf.id]);
+      return { ok: true };
+    },
+  },
+  "proforma.void": {
+    perm: "sales.approve",
+    run: async ({ c, body }) => {
+      const pf = await q1("SELECT * FROM proforma_invoices WHERE id=$1 FOR UPDATE", [int(body.id)], c);
+      if (!pf) throw new ApiError(404, "Proforma invoice not found");
+      if (!["draft", "issued"].includes(pf.status)) throw bad("This proforma invoice can no longer be voided");
+      await c.query("UPDATE proforma_invoices SET status='void' WHERE id=$1", [pf.id]);
+      return { ok: true };
+    },
+  },
   "payment.record": {
     perm: "finance.create",
     run: async ({ c, user, body }) => {

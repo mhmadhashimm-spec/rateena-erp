@@ -39,6 +39,7 @@ export const HOOKS: Record<string, Hook> = {
   quotes: { before: defaultTax, lock: draftLock("Quotation"), afterDelete: async (r, c) => { await c.query("DELETE FROM sales_lines WHERE doc_type='quote' AND doc_id=$1", [r.id]); } },
   sales_orders: { before: defaultTax, lock: draftLock("Sales order"), afterDelete: async (r, c) => { await c.query("DELETE FROM sales_lines WHERE doc_type='order' AND doc_id=$1", [r.id]); } },
   invoices: { before: defaultTax, lock: draftLock("Invoice"), afterDelete: async (r, c) => { await c.query("DELETE FROM sales_lines WHERE doc_type='invoice' AND doc_id=$1", [r.id]); } },
+  proforma_invoices: { before: defaultTax, lock: draftLock("Proforma invoice"), afterDelete: async (r, c) => { await c.query("DELETE FROM sales_lines WHERE doc_type='proforma' AND doc_id=$1", [r.id]); } },
   purchase_requests: { lock: draftLock("Purchase request"), afterDelete: async (r, c) => { await c.query("DELETE FROM purchase_lines WHERE doc_type='request' AND doc_id=$1", [r.id]); } },
   purchase_orders: { before: defaultTax, lock: (row, mode) => (row.status === "draft" || (mode === "update" && ["approved", "sent", "partial"].includes(row.status)) ? null : "Purchase order is locked"),
     afterDelete: async (r, c) => { await c.query("DELETE FROM purchase_lines WHERE doc_type='order' AND doc_id=$1", [r.id]); } },

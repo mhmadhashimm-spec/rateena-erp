@@ -139,6 +139,18 @@ export const RESOURCES: R[] = [
     related: [{ resource: "payments", fk: "invoiceId", title: ["Payments", "المدفوعات"] }],
   },
   {
+    key: "proforma_invoices", table: "proforma_invoices", module: "sales", title: ["Proforma invoices", "الفواتير المبدئية"], singular: ["Proforma invoice", "فاتورة مبدئية"],
+    label: ["number"], search: ["number"], number: { field: "number", prefix: "PF" }, detail: "salesdoc", docs: true,
+    fields: [
+      txt("number", "Number", "الرقم", { ro: true, hide: true, list: true }),
+      ...salesDocFields(["draft", "issued", "void"], "issueDate", "Issue date", "تاريخ الإصدار"),
+      dt("validUntil", "Valid until", "صالح حتى", { list: true }), area("terms", "Terms & conditions", "الشروط والأحكام", { wide: true }),
+      R_("sales_orders", "orderId", "From order", "من طلب البيع", { ro: true }),
+      R_("quotes", "quoteId", "From quote", "من عرض السعر", { ro: true }),
+      R_("invoices", "invoiceId", "From invoice", "من الفاتورة", { ro: true }),
+    ],
+  },
+  {
     key: "commissions", table: "commissions", module: "sales", title: ["Sales commissions", "عمولات المبيعات"], singular: ["Commission", "عمولة"],
     label: ["id"], search: [], detail: "generic", allow: { create: false, update: true, delete: false },
     fields: [
