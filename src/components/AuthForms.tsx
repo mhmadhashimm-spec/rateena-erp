@@ -132,8 +132,8 @@ function LoginFormInner({ error }: { error?: string } = {}) {
         )}
         <Field label={t("Email", "البريد الإلكتروني")}><input className="inp" name="email" type="email" dir="ltr" autoComplete="username" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
         <Field label={t("Password", "كلمة المرور")}><input className="inp" name="password" type="password" dir="ltr" autoComplete="current-password" required value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} /></Field>
-        <button type="submit" className="btn btn-primary w-full !min-h-[42px]" disabled={busy || (branches.length > 0 && branchId == null)}>{busy ? <span className="spinner" /> : <><Icon name="LogIn" size={17} />{t("Sign in", "دخول")}</>}</button>
-        {branches.length > 0 && branchId == null && <p className="text-xs text-muted text-center">{t("Choose your branch above, then sign in.", "اختر فرعك أعلاه ثم سجّل الدخول.")}</p>}
+        <button type="submit" className="btn btn-primary w-full !min-h-[42px]" disabled={busy}>{busy ? <span className="spinner" /> : <><Icon name="LogIn" size={17} />{t("Sign in", "دخول")}</>}</button>
+        {branches.length > 0 && branchId == null && <p className="text-xs text-muted text-center">{t("Choosing a branch is optional — without it we open your account's own branch.", "اختيار الفرع اختياري — بدونه نفتح فرع حسابك تلقائيًا.")}</p>}
       </form>
       )}
     </Shell>
