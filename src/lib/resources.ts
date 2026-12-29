@@ -451,7 +451,7 @@ export const RESOURCES: R[] = [
       R_("customers", "customerId", "Customer", "العميل", { list: true }), R_("suppliers", "supplierId", "Supplier", "المورد", { list: true }),
       R_("invoices", "invoiceId", "Invoice", "الفاتورة", { list: true }), R_("supplier_invoices", "supplierInvoiceId", "Supplier invoice", "فاتورة المورد"),
       R_("accounts", "accountId", "Cash / bank account", "حساب الصندوق/البنك", { list: true }), mon("amount", "Amount", "المبلغ", { list: true }),
-      S("method", "Method", "الطريقة", ["cash", "bank_transfer", "cheque", "card", "other"], { list: true }), dt("paymentDate", "Date", "التاريخ", { list: true }),
+      S("method", "Method", "الطريقة", ["cash", "bank_transfer", "cheque", "other"], { list: true }), dt("paymentDate", "Date", "التاريخ", { list: true }),
       txt("reference", "Reference", "المرجع"), S("status", "Status", "الحالة", ["posted", "void"], { list: true, filter: true })] },
 
   /* ============ HR ============ */

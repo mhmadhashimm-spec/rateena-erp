@@ -15,7 +15,7 @@ export function PaymentModal({ open, onClose, direction, target, onDone }: { ope
   const [accounts, setAccounts] = useState<any[]>([]);
   const [v, setV] = useState<any>({ amount: target.outstanding, method: "bank_transfer", paymentDate: new Date().toISOString().slice(0, 10), reference: "", accountId: "" });
   useEffect(() => { if (open) { setV((s: any) => ({ ...s, amount: target.outstanding })); call("/api/r/accounts?pageSize=100&sort=code&dir=asc").then((d) => setAccounts(d.rows.filter((a: any) => ["cash", "bank"].includes(a.subtype)))).catch(() => {}); } }, [open, target.outstanding]);
-  const methods = ["cash", "bank_transfer", "cheque", "card", "other"];
+  const methods = ["cash", "bank_transfer", "cheque", "other"];
   return (
     <Modal open={open} onClose={onClose} title={`${direction === "in" ? t("Record receipt", "تسجيل قبض") : t("Record payment", "تسجيل دفع")} — ${target.number}`}
       footer={<Footer onClose={onClose} busy={busy} label={t("Post", "ترحيل")} onOk={async () => {

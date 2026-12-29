@@ -144,7 +144,6 @@ export function QuickSale() {
               <select className="inp" value={method} onChange={(e) => setMethod(e.target.value)}>
                 <option value="cash">{t("Cash", "نقدًا")}</option>
                 <option value="bank_transfer">{t("Bank transfer", "تحويل بنكي")}</option>
-                <option value="card">{t("Card", "بطاقة")}</option>
               </select>
             </Field>
             <Field label={t("Customer name — optional (warranty)", "اسم العميل — اختياري (للضمان)")}><input className="inp" value={walkinName} onChange={(e) => setWalkinName(e.target.value)} /></Field>
