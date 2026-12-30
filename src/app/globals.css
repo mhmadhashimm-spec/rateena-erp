@@ -364,6 +364,9 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
   body, html { background: #fff !important; }
   .card { box-shadow: none; border-color: #ccc; }
   main { padding: 0 !important; }
+  /* Full A4 width: drop the sidebar offset + content padding when printing */
+  .app-main-col, .content-solar { padding: 0 !important; padding-inline-start: 0 !important; padding-inline-end: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; }
+  html, body { width: 100% !important; }
   body { font-size: 12.5px; }
   .tbl th { background: #e9f4e2 !important; color: #14532d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tbl tbody tr:nth-child(even) td { background: #f7faf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

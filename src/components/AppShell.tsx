@@ -377,7 +377,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-h-screen">
         <aside className="hidden lg:block fixed inset-y-0 start-0 w-[248px] min-[1450px]:w-[260px] z-30 shadow-[0_0_40px_rgba(6,14,28,.18)]"><Sidebar /></aside>
         {drawer && <div className="lg:hidden fixed inset-0 z-40 anim-in"><div className="absolute inset-0 bg-ink/60" onClick={() => setDrawer(false)} /><div className="absolute inset-y-0 start-0 w-72 max-w-[85vw] anim-up shadow-2xl"><Sidebar onNavigate={() => setDrawer(false)} /></div></div>}
-        <div className="lg:ps-[248px] min-[1450px]:ps-[260px] min-h-screen flex flex-col">
+        <div className="app-main-col lg:ps-[248px] min-[1450px]:ps-[260px] min-h-screen flex flex-col">
           <header className="topbar">
             <button type="button" className="icon-btn lg:hidden" onClick={() => setDrawer(true)} aria-label="menu"><Icon name="Menu" size={20} /></button>
             <img src="/brand/rateena-mark.png" alt="" className="mobile-brand-mark" />
