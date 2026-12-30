@@ -23,7 +23,7 @@ const S = (k: string, en: string, ar: string, opts: string[], o: Partial<F> = {}
 const userRef = (k: string, en: string, ar: string, o: Partial<F> = {}) => R_("users", k, en, ar, o);
 
 const PRIORITY = ["low", "medium", "high", "urgent"];
-const taxRate = nm("taxRate", "Tax rate % (blank = default)", "نسبة الضريبة % (فارغ = الافتراضية)", { min: 0 });
+const taxRate = nm("taxRate", "Tax rate % (blank = default)", "نسبة الضريبة % (فارغ = الافتراضية)", { min: 0, hide: true }); // hidden: no tax on documents (owner request)
 
 const salesDocFields = (statuses: string[], dateKey: string, dateEn: string, dateAr: string): F[] => [
   R_("customers", "customerId", "Customer", "العميل", { req: true, list: true }),
@@ -31,7 +31,7 @@ const salesDocFields = (statuses: string[], dateKey: string, dateEn: string, dat
   R_("projects", "projectId", "Project", "المشروع"),
   S("status", "Status", "الحالة", statuses, { def: "draft", list: true, filter: true, ro: true }),
   dt(dateKey, dateEn, dateAr, { req: true, def: "today", list: true }),
-  mon("discountAmount", "Overall discount", "خصم إجمالي", { def: 0 }),
+  mon("discountAmount", "Overall discount", "خصم إجمالي", { def: 0, hide: true }), // discounts disabled by owner request
   taxRate,
   mon("subtotal", "Subtotal", "المجموع", { ro: true, hide: true }), mon("taxAmount", "Tax amount", "قيمة الضريبة", { ro: true, hide: true }),
   mon("total", "Total", "الإجمالي", { ro: true, list: true, hide: true }),
@@ -52,7 +52,7 @@ export const RESOURCES: R[] = [
       tel("phone", "Phone", "الهاتف", { list: true }), eml("email", "Email", "البريد الإلكتروني", { list: true }),
       txt("city", "City", "المدينة", { list: true }), txt("country", "Country", "الدولة"),
       R_("branches", "branchId", "Branch", "الفرع", { list: true, filter: true }),
-      txt("address", "Address", "العنوان", { wide: true }), txt("taxNumber", "Tax number", "الرقم الضريبي"),
+      txt("address", "Address", "العنوان", { wide: true }), txt("taxNumber", "Tax number", "الرقم الضريبي", { hide: true }),
       mon("creditLimit", "Credit limit (0 = unlimited)", "حد الائتمان (0 = بدون حد)", { def: 0, list: true }),
       nm("creditDays", "Payment terms (days, 0 = global default)", "مدة السداد (يوم، 0 = الافتراضي العام)", { def: 0, list: true }),
       S("source", "Source", "المصدر", ["website", "referral", "exhibition", "social", "walk_in", "other"]),
@@ -331,7 +331,7 @@ export const RESOURCES: R[] = [
     fields: [
       txt("code", "Code", "الرمز", { ro: true, hide: true, list: true }), txt("name", "Name", "الاسم", { req: true, list: true }), txt("category", "Category", "الفئة", { list: true }),
       txt("contactPerson", "Contact person", "الشخص المسؤول"), tel("phone", "Phone", "الهاتف", { list: true }), eml("email", "Email", "البريد الإلكتروني"),
-      txt("address", "Address", "العنوان", { wide: true }), txt("city", "City", "المدينة"), txt("country", "Country", "الدولة"), txt("taxNumber", "Tax number", "الرقم الضريبي"),
+      txt("address", "Address", "العنوان", { wide: true }), txt("city", "City", "المدينة"), txt("country", "Country", "الدولة"), txt("taxNumber", "Tax number", "الرقم الضريبي", { hide: true }),
       nm("paymentTermsDays", "Payment terms (days)", "مدة السداد (يوم)", { def: 30 }), nm("rating", "Rating (auto)", "التقييم (تلقائي)", { ro: true, hide: true, list: true }),
       S("status", "Status", "الحالة", ["active", "inactive"], { def: "active", list: true, filter: true }), area("notes", "Notes", "ملاحظات", { wide: true }),
     ],

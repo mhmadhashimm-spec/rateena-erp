@@ -88,7 +88,7 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
       {tab === "details" && (
         <div className="card card-pad anim-up">
           <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-            {r.fields.filter((f) => !f.enc || row[f.k]).map((f) => (
+            {r.fields.filter((f) => (!f.enc || row[f.k]) && f.k !== "taxNumber" && f.k !== "discountAmount" && f.k !== "taxRate").map((f) => (
               <div key={f.k} className={f.t === "textarea" ? "sm:col-span-2 lg:col-span-3" : ""}><dt className="text-[12px] font-semibold text-muted mb-0.5">{l(f.l)}</dt><dd className="break-words">{f.t === "textarea" ? <p className="whitespace-pre-wrap">{row[f.k] || "—"}</p> : <Cell f={f} row={row} refs={data.refs} />}</dd></div>
             ))}
           </dl>

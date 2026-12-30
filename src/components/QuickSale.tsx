@@ -70,17 +70,17 @@ export function QuickSale() {
     return { list, cap, bad: eff < list - 0.005 || eff > cap + 0.005 };
   };
 
-  const subtotal = lines.reduce((s, l) => s + r2(Number(l.quantity) * Number(l.unitPrice) * (1 - Number(l.discountPct ?? 0) / 100)), 0);
-  const total = r2(Math.max(0, subtotal - Number(discountAmount || 0)));
+  const subtotal = lines.reduce((s, l) => s + r2(Number(l.quantity) * Number(l.unitPrice)), 0);
+  const total = r2(Math.max(0, subtotal));
   const valid = warehouseId != null && accountId != null && lines.some((l) => l.productId && Number(l.quantity) > 0) && lines.every((l) => l.productId && Number(l.quantity) > 0 && l.description.trim());
 
   const submit = async () => {
     const body = {
       warehouseId, accountId, method, walkinName: walkinName.trim() || undefined, walkinPhone: walkinPhone.trim() || undefined,
-      discountAmount: Number(discountAmount || 0),
+      discountAmount: 0,
       lines: lines.map((l) => ({
         productId: l.productId, description: l.description, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice),
-        discountPct: Number(l.discountPct ?? 0),
+        discountPct: 0,
         serials: l.trackSerial ? String(l.serialsText ?? "").split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean) : [],
       })),
     };
@@ -110,7 +110,7 @@ export function QuickSale() {
           <div className="card card-pad anim-up">
             <div className="overflow-x-auto">
               <table className="tbl min-w-[720px]">
-                <thead><tr><th className="w-60">{t("Product", "المنتج")}</th><th className="w-20">{t("Qty", "الكمية")}</th><th className="w-32">{t("Unit price", "سعر الوحدة")}</th><th className="w-20">{t("Disc. %", "خصم %")}</th><th className="text-end">{t("Total", "الإجمالي")}</th><th className="w-10" /></tr></thead>
+                <thead><tr><th className="w-60">{t("Product", "المنتج")}</th><th className="w-20">{t("Qty", "الكمية")}</th><th className="w-32">{t("Unit price", "سعر الوحدة")}</th><th className="text-end">{t("Total", "الإجمالي")}</th><th className="w-10" /></tr></thead>
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={i}>
@@ -124,7 +124,6 @@ export function QuickSale() {
                         {band(l) && <div className={`text-[11px] mt-1 leading-snug ${band(l)!.bad ? "text-bad font-semibold" : "text-muted"}`}>{t("List", "الأساسي")}: {money(band(l)!.list)} · {t("Your max", "حدك الأعلى")}: {money(band(l)!.cap)}</div>}
                         {l.priceCurrency && l.priceCurrency.toUpperCase() !== currency.toUpperCase() && l.origPrice != null && <div className="text-[11px] mt-1 leading-snug text-muted">{t("Entered", "مدخل بـ")} {l.origPrice} {l.priceCurrency} → {money(l.unitPrice)} ({t("at today's rate", "بسعر اليوم")})</div>}
                       </td>
-                      <td><input className="inp" type="number" step="any" min="0" max="100" value={l.discountPct} onChange={(e) => upd(i, { discountPct: e.target.value })} /></td>
                       <td className="num font-semibold text-end">{money(r2(Number(l.quantity) * Number(l.unitPrice) * (1 - Number(l.discountPct ?? 0) / 100)) || 0)}</td>
                       <td><button className="btn btn-sm btn-icon border-0 text-bad" onClick={() => setLines(lines.filter((_, j) => j !== i))}><Icon name="X" size={15} /></button></td>
                     </tr>
@@ -150,7 +149,6 @@ export function QuickSale() {
             </Field>
             <Field label={t("Customer name — optional (warranty)", "اسم العميل — اختياري (للضمان)")}><input className="inp" value={walkinName} onChange={(e) => setWalkinName(e.target.value)} /></Field>
             <Field label={t("Customer phone — optional", "هاتف العميل — اختياري")}><input className="inp" dir="ltr" value={walkinPhone} onChange={(e) => setWalkinPhone(e.target.value)} /></Field>
-            <Field label={t("Overall discount", "خصم إجمالي")}><input className="inp" type="number" min="0" step="any" value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} /></Field>
             <div className="border-t border-line pt-3 space-y-1.5">
               <div className="flex justify-between text-[13px]"><span className="text-muted">{t("Subtotal", "المجموع")}</span><b className="tabular-nums">{money(subtotal)}</b></div>
               <div className="flex justify-between text-lg"><b>{t("Total to pay (cash)", "المبلغ المستلم نقدًا")}</b><b className="tabular-nums">{money(total)}</b></div>
