@@ -142,6 +142,10 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
         const br = await q1("SELECT id, is_active FROM branches WHERE id=$1", [branchId], c);
         if (!br || !br.isActive) throw bad("Invalid branch");
       }
+      // Non-HQ roles are branch-bound by definition: a home branch is
+      // mandatory, otherwise the account could sign in to any branch.
+      if (branchId == null && !["super_admin", "owner", "general_manager"].includes(role.key))
+        throw bad("A home branch is required for this role — اختر الفرع الرئيسي للمستخدم");
       // Seller price-increase limit % — settable only by the Super Admin;
       // values from anyone else are silently ignored (keeps the stored value).
       let pricePct: number | undefined;
@@ -198,7 +202,7 @@ export const ADMIN_ACTIONS: Record<string, ActionDef> = {
   "settings.save": {
     perm: "admin.update",
     run: async ({ c, body }) => {
-      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "fx_basis", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days", "work_start"];
+      const allowed = ["company_name", "trading_name", "company_address", "company_phone", "company_email", "company_website", "company_tax_number", "company_reg_number", "primary_color", "currency", "usd_rate_sdg", "aed_rate_sdg", "fx_basis", "tax_rate", "commission_rate", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days", "work_start"];
       const numeric = ["tax_rate", "commission_rate", "usd_rate_sdg", "aed_rate_sdg", "default_peak_sun_hours", "warranty_alert_days", "invoice_terms_days", "invoice_due_soon_days", "supplier_due_days", "quote_followup_days", "backup_retention_days"];
       for (const [k, v] of Object.entries(body.values ?? {})) {
         if (!allowed.includes(k)) continue;

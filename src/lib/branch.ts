@@ -50,6 +50,10 @@ export async function branchById(c: Db, id: number | null | undefined) {
 export async function resolveLoginBranch(c: Db, userRow: any, requested: unknown): Promise<number | null> {
   const reqId = requested == null || requested === "" ? null : parseInt(String(requested), 10);
   const home: number | null = userRow.branchId ?? null;
+  // Branch-bound roles (everyone except HQ roles) must belong to a home
+  // branch: without one they could pick ANY branch at sign-in and roam.
+  if (!isHqRole(userRow.roleKey) && home == null)
+    throw new ApiError(403, "هذا الحساب غير مرتبط بفرع — تواصل مع الإدارة لربط حسابك بفرعك قبل الدخول", "branch_unbound");
   if (reqId != null) {
     if (!Number.isFinite(reqId) || reqId <= 0) throw bad("Invalid branch selection");
     const b = await branchById(c, reqId);
@@ -147,4 +151,19 @@ export async function walkinCustomer(c: Db, branchId: number | null): Promise<{ 
     "INSERT INTO customers (code, name, type, status, source, branch_id) VALUES ($1,$2,'individual','active','walk_in',$3) RETURNING id, code",
     [code, name, branchId], c);
   return row;
+}
+
+// A branch-bound user (non-HQ role with a home branch) may only ever act
+// in their own branch: return their branch id, or null when unrestricted.
+export function boundBranchId(u: BranchUser | null | undefined): number | null {
+  if (!u || isHqRole(u.roleKey ?? "")) return null;
+  return u.branchId ?? null;
+}
+
+// Scope a query to the caller's branch (strict resources and any table that
+// carries branch_id). Returns "" when the caller is unrestricted (HQ) or no
+// user was supplied. `col` defaults to a bare branch_id column.
+export function branchScopeWhere(u: BranchUser | null | undefined, col = "branch_id"): string {
+  const b = boundBranchId(u);
+  return b != null ? `${col} = ${b}` : "";
 }

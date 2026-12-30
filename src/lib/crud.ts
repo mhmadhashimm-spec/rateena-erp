@@ -125,6 +125,8 @@ async function resolveRefs(r: R, rows: any[], c: Db = pool as unknown as Db) {
 function branchWhere(r: R, user: BranchUser | null | undefined, add: (v: unknown) => string): string | null {
   const sb = user ? scopedBranchId(user) : null;
   if (sb == null) return null;
+  if (r.key === "branches") return `t.id = ${add(sb)}`;
+  if (r.key === "users") return `(t.branch_id IS NULL OR t.branch_id = ${add(sb)})`;
   if (r.branch === "strict") return `t.branch_id = ${add(sb)}`;
   if (r.branch === "shared") return `(t.branch_id IS NULL OR t.branch_id = ${add(sb)})`;
   if (r.key === "stock_movements") return `t.warehouse_id IN (SELECT id FROM warehouses WHERE branch_id IS NULL OR branch_id = ${add(sb)})`;
@@ -178,6 +180,9 @@ export async function optionRows(r: R, qs: string, ids: number[] | null, user?: 
   if (ids?.length) { params.push(ids); where.push(`t.id = ANY($1)`); }
   else if (qs) { params.push(`%${qs}%`); where.push("(" + [...new Set([...r.search, ...r.label])].map((c) => `t.${qi(c)}::text ILIKE $1`).join(" OR ") + ")"); }
   if (r.table === "users") where.push("t.is_active");
+  // The branch picker itself: a branch-bound user only ever sees their
+  // own branch (never HQ / other branches) in any form dropdown.
+  if (r.key === "branches") { const sb = user ? scopedBranchId(user) : null; if (sb != null) where.push(`t.id = ${add(sb)}`); }
   const bw = branchWhere(r, user, add);
   if (bw) where.push(bw);
   const w = where.length ? "WHERE " + where.join(" AND ") : "";
@@ -188,6 +193,8 @@ export async function getRow(r: R, id: number, c: Db = pool as unknown as Db, us
   const row = await q1(`SELECT ${selectCols(r, true)} FROM ${r.table} t WHERE t.id=$1`, [id], c);
   if (!row) throw new ApiError(404, "Record not found");
   if (user && r.branch) assertCanSeeBranch(user, row.branchId, r.branch);
+  if (user && r.key === "branches") { const sb = scopedBranchId(user); if (sb != null && row.id !== sb) throw new ApiError(403, "This branch belongs to another branch scope", "branch_forbidden"); }
+  if (user && r.key === "users" && row.branchId != null) { const sb = scopedBranchId(user); if (sb != null && row.branchId !== sb) throw new ApiError(403, "This user belongs to another branch", "branch_forbidden"); }
   decryptRow(r, row);
   if (isCustomEntity(r.key)) await attachCustomValues([row], r.key, c);
   return { row, refs: await resolveRefs(r, [row], c) };

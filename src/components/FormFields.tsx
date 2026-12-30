@@ -101,8 +101,13 @@ export function initialValues(r: R, row?: any, defaults?: Record<string, any>) {
 
 export function ResourceForm({ resource, row, defaults, onSaved, onCancel }: { resource: string; row?: any; defaults?: Record<string, any>; onSaved: (row: any) => void; onCancel: () => void }) {
   const r = RES[resource];
-  const { t, l } = useApp();
-  const [v, setV] = useState(() => initialValues(r, row, defaults));
+  const { t, l, user, lang } = useApp();
+  // Branch-bound users (non-HQ roles): the Branch field is locked to their
+  // own branch — other branches never appear. HQ roles choose freely.
+  const branchScoped = user && !["super_admin", "owner", "general_manager"].includes(user.roleKey ?? "")
+    ? (user.sessionBranchId ?? user.branchId ?? null) : null;
+  const branchLabel = user ? (lang === "ar" ? (user.branchNameAr ?? user.branchName ?? "") : (user.branchName ?? user.branchNameAr ?? "")) : "";
+  const [v, setV] = useState(() => { const iv = initialValues(r, row, defaults); if (branchScoped != null && !row && r.fields.some((f) => f.k === "branchId")) iv.branchId = branchScoped; return iv; });
   const { run, busy } = useRun();
   const supportsCf = (CUSTOM_ENTITY_KEYS as readonly string[]).includes(resource);
   const [cfDefs, setCfDefs] = useState<CustomFieldDef[]>([]);
@@ -126,7 +131,13 @@ export function ResourceForm({ resource, row, defaults, onSaved, onCancel }: { r
       <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3.5">
         {fields.map((f) => (
           <Field key={f.k} label={f.t === "bool" ? "" : l(f.l)} req={f.req} wide={f.wide || f.t === "textarea" || f.t === "ids"}>
-            <FieldInput f={f} value={v[f.k]} onChange={(x) => setV((s) => ({ ...s, [f.k]: x }))} />
+            {f.k === "branchId" && branchScoped != null ? (
+              <select className="inp" value={branchScoped} disabled title={t("Your branch — locked to your account", "فرعك — مقفل على حسابك")}>
+                <option value={branchScoped}>{branchLabel || t("My branch", "فرعي")}</option>
+              </select>
+            ) : (
+              <FieldInput f={f} value={v[f.k]} onChange={(x) => setV((s) => ({ ...s, [f.k]: x }))} />
+            )}
           </Field>
         ))}
       </div>
