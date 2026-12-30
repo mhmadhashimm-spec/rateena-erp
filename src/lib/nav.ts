@@ -92,6 +92,7 @@ export const NAV: NavGroup[] = [
     { href: "/r/branches", title: ["Branches", "الفروع"], perm: "admin.read", icon: "MapPin" },
     { href: "/admin/roles", title: ["Roles", "الأدوار"], perm: "admin.read", icon: "Shield" },
     { href: "/admin/workflows", title: ["Approval workflows", "مسارات الموافقات"], perm: "admin.read", icon: "Workflow" },
+    { href: "/admin/customize", title: ["Self-customization", "التخصيص الذاتي"], perm: "admin.read", icon: "SlidersHorizontal" },
     { href: "/admin/fx", title: ["Today's exchange rates", "أسعار العملات اليوم"], perm: "admin.read", icon: "Banknote" },
     { href: "/admin/settings", title: ["Settings", "الإعدادات"], perm: "admin.read", icon: "Settings" },
     { href: "/admin/integrations", title: ["Integrations", "التكاملات"], perm: "admin.read", icon: "PlugZap" },

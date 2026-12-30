@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/i18n";
 import { RES, type F, type R } from "@/lib/resources";
+import { CUSTOM_ENTITY_KEYS, cfLabel, type CustomFieldDef } from "@/lib/customize";
 import { call, Field, useDebounced, useRun } from "@/components/ui";
 import { Icon } from "@/components/icons";
 
@@ -103,12 +104,20 @@ export function ResourceForm({ resource, row, defaults, onSaved, onCancel }: { r
   const { t, l } = useApp();
   const [v, setV] = useState(() => initialValues(r, row, defaults));
   const { run, busy } = useRun();
+  const supportsCf = (CUSTOM_ENTITY_KEYS as readonly string[]).includes(resource);
+  const [cfDefs, setCfDefs] = useState<CustomFieldDef[]>([]);
+  const [cfVals, setCfVals] = useState<Record<string, any>>(() => (row?.customValues ?? {}) as Record<string, any>);
+  useEffect(() => {
+    if (!supportsCf) return;
+    call(`/api/custom-fields?entity=${resource}`).then((d) => setCfDefs(d.defs ?? [])).catch(() => {});
+  }, [supportsCf, resource]);
   const fields = r.fields.filter((f) => !f.ro && !f.hide);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: Record<string, any> = {};
     for (const f of fields) body[f.k] = v[f.k];
     if (defaults) for (const k of Object.keys(defaults)) if (r.fields.find((f) => f.k === k && f.hide)) body[k] = defaults[k];
+    if (supportsCf && cfDefs.length) body.custom = cfVals;
     const res = await run(() => row ? call(`/api/r/${resource}/${row.id}`, "PATCH", body) : call(`/api/r/${resource}`, "POST", body), t("Saved successfully", "تم الحفظ بنجاح"));
     if (res) onSaved(res.row ?? res);
   };
@@ -121,6 +130,17 @@ export function ResourceForm({ resource, row, defaults, onSaved, onCancel }: { r
           </Field>
         ))}
       </div>
+      {supportsCf && cfDefs.length > 0 && (<>
+        <div className="font-bold mt-6 mb-3 text-[14px]">{t("Additional fields", "حقول إضافية")}</div>
+        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3.5">
+          {cfDefs.map((d) => {
+            const pseudo: F = { k: `cf_${d.id}`, l: cfLabel(d), t: d.type === "textarea" ? "textarea" : d.type, opts: d.options, req: d.required, wide: d.type === "textarea" };
+            return (<Field key={d.id} label={d.type === "bool" ? "" : l(pseudo.l)} req={d.required} wide={d.type === "textarea"}>
+              <FieldInput f={pseudo} value={cfVals[`cf_${d.id}`]} onChange={(x) => setCfVals((s2) => ({ ...s2, [`cf_${d.id}`]: x }))} />
+            </Field>);
+          })}
+        </div>
+      </>)}
       <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-line">
         <button type="button" className="btn" onClick={onCancel}>{t("Cancel", "إلغاء")}</button>
         <button className="btn btn-primary" disabled={busy}>{busy ? <span className="spinner" /> : t("Save", "حفظ")}</button>

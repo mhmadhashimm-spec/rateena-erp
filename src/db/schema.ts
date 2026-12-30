@@ -171,6 +171,52 @@ export const sequences = pgTable("sequences", {
   value: integer("value").notNull().default(0),
 });
 
+/* ============ SELF-CUSTOMIZATION (custom fields / custom reports) ============ */
+export const customFieldDefs = pgTable("custom_field_defs", {
+  id: serial("id").primaryKey(),
+  entity: text("entity").notNull(),
+  labelEn: text("label_en").notNull().default(""),
+  labelAr: text("label_ar").notNull().default(""),
+  type: text("type").notNull().default("text"), // text|textarea|number|date|select|bool
+  options: jsonb("options").$type<string[]>().notNull().default([]),
+  required: boolean("required").notNull().default(false),
+  showInList: boolean("show_in_list").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: created(),
+});
+
+export const customFieldValues = pgTable("custom_field_values", {
+  id: serial("id").primaryKey(),
+  fieldId: integer("field_id").notNull().references(() => customFieldDefs.id, { onDelete: "cascade" }),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  valueText: text("value_text"),
+  valueNumber: numeric("value_number", { precision: 18, scale: 4 }),
+  valueDate: date("value_date", { mode: "string" }),
+}, (t) => [uniqueIndex("uq_cfv_entity_field").on(t.entity, t.entityId, t.fieldId), index("ix_cfv_entity").on(t.entity, t.entityId)]);
+
+export type CustomReportConfig = {
+  columns: string[];
+  filters?: { field: string; op: string; value?: string; value2?: string }[];
+  groupBy?: string;
+  aggregate?: { fn: "sum" | "count" | "avg"; field?: string };
+  chart?: "table" | "bar";
+};
+export const customReports = pgTable("custom_reports", {
+  id: serial("id").primaryKey(),
+  nameEn: text("name_en").notNull().default(""),
+  nameAr: text("name_ar").notNull().default(""),
+  entity: text("entity").notNull(),
+  config: jsonb("config").$type<CustomReportConfig>().notNull().default({ columns: [] }),
+  shared: boolean("shared").notNull().default(true),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: created(),
+  updatedAt: ts("updated_at"),
+});
+
 export const integrations = pgTable("integrations", {
   id: serial("id").primaryKey(),
   channel: text("channel").notNull(),

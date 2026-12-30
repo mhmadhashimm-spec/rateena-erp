@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApp } from "@/components/i18n";
 import { RES, resPerm, type F } from "@/lib/resources";
+import { CUSTOM_ENTITY_KEYS, cfKey, cfLabel, type CustomFieldDef } from "@/lib/customize";
 import { Badge, call, Confirm, Empty, ErrorBox, exportRows, Loading, Modal, Progress, useDebounced, useRun } from "@/components/ui";
 import { ResourceForm } from "@/components/FormFields";
 import { Icon } from "@/components/icons";
@@ -10,7 +11,7 @@ import { NAV } from "@/lib/nav";
 
 export function Cell({ f, row, refs }: { f: F; row: any; refs: Record<string, Record<string, string>> }) {
   const { money, n, dt, t, fxRate, aedRate, fxBasis, currency } = useApp();
-  const v = row[f.k];
+  const v = f.k.startsWith("cf_") ? (row.customValues?.[f.k.slice(3)] ?? row.customValues?.[f.k] ?? null) : row[f.k];
   if (v == null || v === "") return <span className="text-muted">—</span>;
   switch (f.t) {
     case "money": {
@@ -52,7 +53,15 @@ export function ResourceList({ resource, fixed, initialFilters, compact, title, 
   const [edit, setEdit] = useState<{ row?: any } | null>(null);
   const [del, setDel] = useState<any>(null);
   const [tick, setTick] = useState(0);
-  const cols = useMemo(() => r.fields.filter((f) => f.list && !(fixed && f.k in fixed)), [r, fixed]);
+  const [cfDefs, setCfDefs] = useState<CustomFieldDef[]>([]);
+  useEffect(() => {
+    if (!(CUSTOM_ENTITY_KEYS as readonly string[]).includes(resource)) return;
+    call(`/api/custom-fields?entity=${resource}`).then((d) => setCfDefs((d.defs ?? []).filter((x: CustomFieldDef) => x.showInList))).catch(() => {});
+  }, [resource]);
+  const cols = useMemo(() => [
+    ...r.fields.filter((f) => f.list && !(fixed && f.k in fixed)),
+    ...cfDefs.map((d): F => ({ k: cfKey(d.id), l: cfLabel(d), t: d.type === "textarea" ? "text" : d.type, opts: d.options, list: true })),
+  ], [r, fixed, cfDefs]);
   const navItem = NAV.flatMap((g) => g.items).find((i) => i.href === `/r/${resource}`);
   const filterFields = r.fields.filter((f) => f.filter && f.opts && !(fixed && f.k in fixed));
   const url = useMemo(() => {
@@ -81,7 +90,7 @@ export function ResourceList({ resource, fixed, initialFilters, compact, title, 
     for (const [k, v] of Object.entries({ ...filters, ...(fixed ?? {}) })) if (v) sp.set(`f.${k}`, String(v));
     const d = await run(() => call(`/api/r/${resource}?${sp}`));
     if (!d) return;
-    const text = (f: F, row: any) => { const v = row[f.k]; if (v == null) return ""; if (f.t === "ref") return d.refs[f.k]?.[v] ?? v; if (f.t === "select") return v; return v; };
+    const text = (f: F, row: any) => { const v = f.k.startsWith("cf_") ? (row.customValues?.[f.k.slice(3)] ?? row.customValues?.[f.k] ?? "") : row[f.k]; if (v == null) return ""; if (f.t === "ref") return d.refs[f.k]?.[v] ?? v; if (f.t === "select") return v; return v; };
     exportRows(r.key, kind, cols.map((f) => l(f.l)), d.rows.map((row: any) => cols.map((f) => text(f, row))), lang === "ar");
   };
 
@@ -114,7 +123,7 @@ export function ResourceList({ resource, fixed, initialFilters, compact, title, 
           <table className="tbl">
             <thead><tr>
               {cols.map((f) => (
-                <th key={f.k} className={`${f.t === "money" || f.t === "number" || f.t === "date" || f.t === "datetime" ? "num " : ""}cursor-pointer select-none hover:text-txt`} onClick={() => setSort((s) => (s?.k === f.k ? { k: f.k, dir: s.dir === "asc" ? "desc" : "asc" } : { k: f.k, dir: "asc" }))}>
+                <th key={f.k} className={`${f.t === "money" || f.t === "number" || f.t === "date" || f.t === "datetime" ? "num " : ""}${f.k.startsWith("cf_") ? "" : "cursor-pointer select-none hover:text-txt"}`} onClick={f.k.startsWith("cf_") ? undefined : () => setSort((s) => (s?.k === f.k ? { k: f.k, dir: s.dir === "asc" ? "desc" : "asc" } : { k: f.k, dir: "asc" }))}>
                   {l(f.l)} {sort?.k === f.k && (sort.dir === "asc" ? "▲" : "▼")}
                 </th>
               ))}

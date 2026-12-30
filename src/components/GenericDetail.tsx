@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { useApp } from "@/components/i18n";
 import { Icon } from "@/components/icons";
 import { RES, resPerm } from "@/lib/resources";
+import { CUSTOM_ENTITY_KEYS, cfKey, cfLabel, type CustomFieldDef } from "@/lib/customize";
 import { act, Badge, call, Confirm, ErrorBox, Field, Loading, Modal, PageHeader, Stat, Tabs, useFetch, useRun, Empty } from "@/components/ui";
 import { Cell, ResourceList } from "@/components/ResourceList";
 import { ResourceForm } from "@/components/FormFields";
@@ -42,6 +43,7 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
   const [modal, setModal] = useState<string | null>(null);
   const [vehLog, setVehLog] = useState({ type: "fuel", date: "", odometer: "", amount: "", description: "" });
   const stats = useFetch(["customers", "suppliers", "products"].includes(resource) ? `/api/stats/${resource}/${id}` : null);
+  const cfDefs = useFetch((CUSTOM_ENTITY_KEYS as readonly string[]).includes(resource) ? `/api/custom-fields?entity=${resource}` : null);
   if (error) return <ErrorBox msg={error} retry={reload} />;
   if (loading && !data) return <Loading />;
   const row = data.row;
@@ -90,6 +92,16 @@ export function GenericDetail({ resource, id }: { resource: string; id: number }
               <div key={f.k} className={f.t === "textarea" ? "sm:col-span-2 lg:col-span-3" : ""}><dt className="text-[12px] font-semibold text-muted mb-0.5">{l(f.l)}</dt><dd className="break-words">{f.t === "textarea" ? <p className="whitespace-pre-wrap">{row[f.k] || "—"}</p> : <Cell f={f} row={row} refs={data.refs} />}</dd></div>
             ))}
           </dl>
+          {cfDefs.data?.defs?.length > 0 && (<>
+            <div className="font-bold mt-6 mb-3 text-[14px] border-t border-line pt-4">{t("Additional fields", "حقول إضافية")}</div>
+            <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
+              {(cfDefs.data.defs as CustomFieldDef[]).map((d) => {
+                const val = row.customValues?.[cfKey(d.id)] ?? row.customValues?.[d.id];
+                return (<div key={d.id}><dt className="text-[12px] font-semibold text-muted mb-0.5">{l(cfLabel(d))}</dt>
+                  <dd className="break-words">{val == null || val === "" ? "—" : d.type === "bool" ? (val === true || val === "true" ? t("Yes", "نعم") : t("No", "لا")) : String(val).slice(0, 10) && d.type === "date" ? String(val).slice(0, 10) : String(val)}</dd></div>);
+              })}
+            </dl>
+          </>)}
         </div>
       )}
       {rel && <ResourceList resource={rel.resource} fixed={{ [rel.fk]: id, ...(rel.fk === "refId" ? { refType: "maintenance_request" } : {}) }} compact title={l(rel.title)} />}

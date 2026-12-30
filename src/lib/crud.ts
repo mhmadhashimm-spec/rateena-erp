@@ -6,6 +6,7 @@ import { encrypt, decrypt } from "@/lib/security";
 import { HOOKS } from "@/lib/hooks";
 import { pool } from "@/db";
 import { scopedBranchId, stampBranch, assertCanSeeBranch, branchById, type BranchUser } from "@/lib/branch";
+import { attachCustomValues, saveCustomValues, deleteCustomValues, isCustomEntity } from "@/lib/customize-server";
 
 const col = (k: string) => toSnake(k);
 const qi = (c: string) => `"${c}"`;
@@ -137,7 +138,10 @@ export async function listRows(r: R, sp: URLSearchParams, user?: BranchUser | nu
   const qs = sp.get("q")?.trim();
   if (qs && r.search.length) {
     const p = add(`%${qs}%`);
-    where.push("(" + r.search.map((c) => `t.${qi(c)}::text ILIKE ${p}`).join(" OR ") + ")");
+    const cfSearch = isCustomEntity(r.key)
+      ? ` OR EXISTS (SELECT 1 FROM custom_field_values cfv JOIN custom_field_defs cfd ON cfd.id=cfv.field_id WHERE cfv.entity='${r.key}' AND cfv.entity_id=t.id AND cfd.is_active AND cfv.value_text ILIKE ${p})`
+      : "";
+    where.push("(" + r.search.map((c) => `t.${qi(c)}::text ILIKE ${p}`).join(" OR ") + cfSearch + ")");
   }
   for (const [k, v] of sp.entries()) {
     if (!k.startsWith("f.") || v === "") continue;
@@ -163,6 +167,7 @@ export async function listRows(r: R, sp: URLSearchParams, user?: BranchUser | nu
   const total = await q1(`SELECT COUNT(*) AS n FROM ${r.table} t ${w}`, params);
   const rows = await q(
     `SELECT ${selectCols(r)} FROM ${r.table} t ${w} ORDER BY t.${qi(sortCol)} ${dir} NULLS LAST, t.id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, params);
+  if (isCustomEntity(r.key)) await attachCustomValues(rows, r.key);
   return { rows, total: num(total.n), page, pageSize, refs: await resolveRefs(r, rows) };
 }
 
@@ -184,6 +189,7 @@ export async function getRow(r: R, id: number, c: Db = pool as unknown as Db, us
   if (!row) throw new ApiError(404, "Record not found");
   if (user && r.branch) assertCanSeeBranch(user, row.branchId, r.branch);
   decryptRow(r, row);
+  if (isCustomEntity(r.key)) await attachCustomValues([row], r.key, c);
   return { row, refs: await resolveRefs(r, [row], c) };
 }
 
@@ -211,6 +217,8 @@ export async function createRow(r: R, data: any, user: BranchUser, ip?: string) 
     const row = await q1(
       `INSERT INTO ${r.table} (${keys.map(qi).join(",")}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id`,
       keys.map((k) => clean[k]), c);
+    if (isCustomEntity(r.key) && data?.custom) await saveCustomValues(c, r.key, row.id, data.custom, "create");
+    else if (isCustomEntity(r.key)) await saveCustomValues(c, r.key, row.id, {}, "create");
     const full = (await getRow(r, row.id, c)).row;
     if (hook?.after) await hook.after(full, { mode: "create", user, c });
     await audit(user, "create", r.key, row.id, summary(r, full), undefined, c, ip);
@@ -233,8 +241,8 @@ export async function updateRow(r: R, id: number, data: any, user: BranchUser, i
     }
     if (hook?.before) await hook.before(clean, { mode: "update", user, old, c });
     const keys = Object.keys(clean);
-    if (!keys.length) return old;
-    await c.query(`UPDATE ${r.table} SET ${keys.map((k, i) => `${qi(k)}=$${i + 1}`).join(",")} WHERE id=$${keys.length + 1}`, [...keys.map((k) => clean[k]), id]);
+    if (keys.length) await c.query(`UPDATE ${r.table} SET ${keys.map((k, i) => `${qi(k)}=$${i + 1}`).join(",")} WHERE id=$${keys.length + 1}`, [...keys.map((k) => clean[k]), id]);
+    if (isCustomEntity(r.key) && data?.custom) await saveCustomValues(c, r.key, id, data.custom, "update");
     const now = (await getRow(r, id, c)).row;
     if (hook?.after) await hook.after(now, { mode: "update", user, old, c });
     const changes: Record<string, unknown> = {};
@@ -255,6 +263,7 @@ export async function deleteRow(r: R, id: number, user: BranchUser, ip?: string)
     const hook = HOOKS[r.key];
     const lockMsg = hook?.lock?.(old, "delete");
     if (lockMsg) throw new ApiError(409, lockMsg, "locked");
+    if (isCustomEntity(r.key)) await deleteCustomValues(c, r.key, id);
     await c.query(`DELETE FROM ${r.table} WHERE id=$1`, [id]);
     if (hook?.afterDelete) await hook.afterDelete(old, c);
     await audit(user, "delete", r.key, id, summary(r, old), old, c, ip);
