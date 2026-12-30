@@ -267,7 +267,7 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
   const partyAddr = !row.walkinName ? [partyRow?.address, partyRow?.city].filter(Boolean).join(" · ") : "";
   const partyContact = row.walkinName ? (row.walkinPhone ?? "") : [partyRow?.phone, partyRow?.email].filter(Boolean).join(" · ");
   const companyLines = [companyAddress, [companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")].filter(Boolean);
-  const printColWidths = showPrintDisc ? [5, 36, 9, 9, 16, 8, 17] : [5, 42, 10, 10, 17, 16];
+  const printColWidths = showPrintDisc ? [5, 36, 9, 9, 16, 8, 17] : [4, 38, 9, 9, 19, 21];
   const tabs = [{ key: "lines", label: t("Line items", "البنود") }, { key: "details", label: t("Details", "التفاصيل") },
     ...(resource === "invoices" ? [{ key: "payments", label: t("Payments", "المدفوعات") }] : []),
     ...(resource === "purchase_requests" ? [{ key: "compare", label: t("Compare quotes", "مقارنة العروض") }] : []),
@@ -286,12 +286,12 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
           {t("Preliminary document — amounts are estimates and it is not posted to the ledger. Use the final invoice for accounting.", "مستند مبدئي — المبالغ تقديرية ولا يُقيَّد محاسبيًا. للقيود المحاسبية استخدم الفاتورة النهائية.")}
         </div>
       )}
-      <div className="hidden print:block mb-5 px-2">
-        <div className="flex items-start justify-between gap-6 pb-3" style={{ borderBottom: "3px solid #248a18" }}>
+      <div className="hidden print:block a4-sheet mb-5">
+        <div className="flex items-start justify-between gap-6 pb-3" style={{ borderBottom: "3px solid #248a18", paddingBottom: "3mm" }}>
           <div className="flex items-start gap-3">
-            <img src="/brand/rateena-logo.png" alt="Rateena" className="h-16 w-16 object-contain rounded-lg bg-[#060708] p-1" />
+            <img src="/brand/rateena-logo.png" alt="Rateena" className="h-[17mm] w-[17mm] object-contain rounded-lg bg-[#060708] p-1" />
             <div>
-              <div className="text-[20px] font-extrabold leading-tight">{trading || company}</div>
+              <div className="text-[16pt] font-extrabold leading-tight">{trading || company}</div>
               {company && trading && <div className="text-[12px] text-neutral-600 leading-snug">{company}</div>}
               {companyLines.map((cl: string, i: number) => <div key={i} className="text-[11.5px] text-neutral-600 leading-snug mt-0.5" dir="auto">{cl}</div>)}
               {companyRegNumber && (
@@ -302,38 +302,38 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
             </div>
           </div>
           <div className="text-end shrink-0">
-            <div className="text-[26px] font-extrabold leading-tight" style={{ color: "#1d7313" }}>{docTitleAr}</div>
+            <div className="text-[21pt] font-extrabold leading-tight" style={{ color: "#1d7313" }}>{docTitleAr}</div>
             <div className="text-[11px] tracking-[.18em] uppercase text-neutral-500" dir="ltr">{docTitleEn}</div>
             {isInvoicePrint && status === "draft" && <div className="mt-1.5 inline-block border border-red-400 text-red-600 text-[11px] font-bold px-2 py-0.5 rounded" style={{ printColorAdjust: "exact" }}>{t("DRAFT — not issued yet", "مسودة — لم تُعتمد بعد")}</div>}
           </div>
         </div>
-        <div className="mt-3 flex border border-neutral-300 rounded-lg overflow-hidden text-[12px]" style={{ printColorAdjust: "exact" }}>
-          <div className="flex-1 px-3 py-2"><div className="text-neutral-500 text-[11px]">{t("Document number", "رقم المستند")}</div><b className="tabular-nums" dir="ltr">#{row.number}</b></div>
-          <div className="flex-1 px-3 py-2 border-s border-neutral-300"><div className="text-neutral-500 text-[11px]">{t("Date", "التاريخ")}</div><b className="tabular-nums">{printDate || "—"}</b></div>
-          <div className="flex-1 px-3 py-2 border-s border-neutral-300"><div className="text-neutral-500 text-[11px]">{printDueLabel}</div><b className="tabular-nums">{printDue || "—"}</b></div>
-          <div className="flex-1 px-3 py-2 border-s border-neutral-300"><div className="text-neutral-500 text-[11px]">{t("Status", "الحالة")}</div><b>{branchPrint ? `${branchPrint} · ` : ""}{w(status)}</b></div>
+        <div className="mt-[4mm] flex border border-neutral-300 rounded-lg overflow-hidden text-[10pt]" style={{ printColorAdjust: "exact" }}>
+          <div className="flex-1 px-[3.5mm] py-[2.5mm]"><div className="text-neutral-500 text-[8.5pt]">{t("Document number", "رقم المستند")}</div><b className="tabular-nums" dir="ltr">#{row.number}</b></div>
+          <div className="flex-1 px-[3.5mm] py-[2.5mm] border-s border-neutral-300"><div className="text-neutral-500 text-[8.5pt]">{t("Date", "التاريخ")}</div><b className="tabular-nums">{printDate || "—"}</b></div>
+          <div className="flex-1 px-[3.5mm] py-[2.5mm] border-s border-neutral-300"><div className="text-neutral-500 text-[8.5pt]">{printDueLabel}</div><b className="tabular-nums">{printDue || "—"}</b></div>
+          <div className="flex-1 px-[3.5mm] py-[2.5mm] border-s border-neutral-300"><div className="text-neutral-500 text-[8.5pt]">{t("Status", "الحالة")}</div><b>{branchPrint ? `${branchPrint} · ` : ""}{w(status)}</b></div>
         </div>
-        <div className="mt-4 flex gap-4">
-          <div className="flex-1 border border-neutral-300 rounded-lg p-3 bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
+        <div className="mt-[4mm] flex gap-[4mm]">
+          <div className="flex-1 border border-neutral-300 rounded-lg p-[3mm] bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
             <div className="text-[11px] font-bold" style={{ color: "#1d7313" }}>{kind === "purchase" ? t("Seller / Supplier", "البائع / المورد") : t("Seller", "البائع")}</div>
             {kind === "purchase" ? (<>
-              <div className="text-[15px] font-extrabold mt-0.5">{billName}</div>
+              <div className="text-[12.5pt] font-extrabold mt-0.5">{billName}</div>
               {partyAddr && <div className="text-[12px] text-neutral-600 leading-snug">{partyAddr}</div>}
               {partyContact && <div className="text-[12px] text-neutral-600" dir="auto">{partyContact}</div>}
             </>) : (<>
-              <div className="text-[15px] font-extrabold mt-0.5">{trading || company}</div>
+              <div className="text-[12.5pt] font-extrabold mt-0.5">{trading || company}</div>
               {companyLines.map((cl: string, i: number) => <div key={i} className="text-[12px] text-neutral-600 leading-snug" dir="auto">{cl}</div>)}
                             {companyRegNumber && <div className="text-[12px] text-neutral-700">{t("Commercial registration", "السجل التجاري")}: <b dir="ltr">{companyRegNumber}</b></div>}
             </>)}
           </div>
-          <div className="flex-1 border border-neutral-300 rounded-lg p-3 bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
+          <div className="flex-1 border border-neutral-300 rounded-lg p-[3mm] bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
             <div className="text-[11px] font-bold" style={{ color: "#1d7313" }}>{kind === "purchase" ? t("Buyer (our company)", "المشتري (شركتنا)") : t("Buyer / Customer", "المشتري / العميل")}</div>
             {kind === "purchase" ? (<>
-              <div className="text-[15px] font-extrabold mt-0.5">{trading || company}</div>
+              <div className="text-[12.5pt] font-extrabold mt-0.5">{trading || company}</div>
               {companyLines.map((cl: string, i: number) => <div key={i} className="text-[12px] text-neutral-600 leading-snug" dir="auto">{cl}</div>)}
                             {companyRegNumber && <div className="text-[12px] text-neutral-700">{t("Commercial registration", "السجل التجاري")}: <b dir="ltr">{companyRegNumber}</b></div>}
             </>) : (<>
-              <div className="text-[15px] font-extrabold mt-0.5">{billName}</div>
+              <div className="text-[12.5pt] font-extrabold mt-0.5">{billName}</div>
               {partyAddr && <div className="text-[12px] text-neutral-600 leading-snug">{partyAddr}</div>}
               {partyContact && <div className="text-[12px] text-neutral-600" dir="auto">{partyContact}</div>}
             </>)}
@@ -368,7 +368,7 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
         </div>
       )}
       {tab === "lines" && (
-        <div className="hidden print:block px-2">
+        <div className="hidden print:block a4-sheet">
           <table className="sud-tbl">
             <colgroup>{printColWidths.map((wd: number, i: number) => <col key={i} style={{ width: wd + "%" }} />)}</colgroup>
             <thead><tr>
@@ -390,10 +390,11 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
               </tr>))}
             </tbody>
           </table>
-          <div className="flex justify-end mt-4">
-            <div className="text-[12.5px]" style={{ width: 330 }}>
+          <div className="a4-keep">
+          <div className="flex justify-end mt-[5mm]">
+            <div className="text-[10.5pt]" style={{ width: "95mm", maxWidth: "100%" }}>
               <div className="flex justify-between py-1 px-2"><span className="text-neutral-600">{t("Subtotal", "المجموع الفرعي")}</span><b className="tabular-nums">{money(printSub)}</b></div>
-              <div className="flex justify-between items-center py-2 px-2 mt-1 border-t-2 text-[15px] rounded-b" style={{ borderColor: "#248a18", background: "#eef7e9", printColorAdjust: "exact" }}>
+              <div className="flex justify-between items-center py-2.5 px-2.5 mt-1 border-t-2 text-[12.5pt] rounded-b" style={{ borderColor: "#248a18", background: "#eef7e9", printColorAdjust: "exact" }}>
                 <b>{isProformaPrint ? t("Expected total", "الإجمالي المتوقع") : t("Total", "الإجمالي")}</b>
                 <b className="tabular-nums">{money(printTotal)}</b>
               </div>
@@ -403,18 +404,18 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
               </>}
             </div>
           </div>
-          <div className="mt-4 border border-neutral-300 rounded-lg p-3 text-[12px] leading-relaxed space-y-1.5 bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
+          <div className="mt-[5mm] border border-neutral-300 rounded-lg p-[3mm] text-[10pt] leading-relaxed space-y-1.5 bg-[#f7faf5]" style={{ printColorAdjust: "exact" }}>
             <div><b>{t("Amount in words", "المبلغ بالحروف")}:</b> {amountInWords(printTotal, currency)}</div>
             {printNotes && <div><b>{t("Notes", "ملاحظات")}:</b> {printNotes}</div>}
             {(row as any).terms && <div><b>{t("Terms", "الشروط والأحكام")}:</b> {(row as any).terms}</div>}
           </div>
-          <div className="mt-9 flex gap-10 text-[12px]">
+          <div className="mt-[6mm] flex gap-10 text-[10pt]">
             <div className="flex-1 text-center">
-              <div className="h-12" style={{ borderBottom: "1px dotted #9ca3af" }} />
+              <div className="h-[11mm]" style={{ borderBottom: "1px dotted #9ca3af" }} />
               <div className="mt-1.5 text-neutral-600">{kind === "purchase" ? t("Supplier signature", "توقيع المورد") : t("Seller signature", "توقيع البائع")}</div>
             </div>
             <div className="flex-1 text-center">
-              <div className="h-12" style={{ borderBottom: "1px dotted #9ca3af" }} />
+              <div className="h-[11mm]" style={{ borderBottom: "1px dotted #9ca3af" }} />
               <div className="mt-1.5 text-neutral-600">{t("Buyer signature", "توقيع المشتري")}</div>
             </div>
             {kind === "sales" && (
@@ -423,9 +424,10 @@ export function DocDetail({ kind, resource, id }: { kind: "sales" | "purchase"; 
               </div>
             )}
           </div>
-          <div className="mt-8 border-t border-neutral-300 pt-2.5 flex items-center justify-between text-[11px] text-neutral-500">
+          <div className="mt-[5mm] border-t border-neutral-300 pt-[3mm] flex items-center justify-between text-[8.5pt] text-neutral-500">
             <span dir="auto">{[companyAddress, companyPhone, companyEmail, companyWebsite].filter(Boolean).join(" · ")}</span>
             {kind === "sales" && <span className="font-semibold text-neutral-600">{t("Thank you for your business", "شكرًا لتعاملكم معنا")}</span>}
+          </div>
           </div>
         </div>
       )}

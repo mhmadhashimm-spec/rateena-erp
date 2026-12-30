@@ -351,7 +351,7 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
   .inp, input, select, textarea { font-size: 16px; }
 }
 
-@page { size: A4; margin: 11mm; }
+@page { size: A4 portrait; margin: 11mm 10mm; }
 @media print {
   :root, html[data-theme="dark"] {
     --page: #ffffff; --card: #ffffff; --field: #ffffff; --text: #132435; --muted: #667b8d;
@@ -361,23 +361,37 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
     --color-bad: #b73855; --shadow: none;
   }
   aside, header.topbar, .topbar, .no-print, .main-footer-solar { display: none !important; }
-  body, html { background: #fff !important; }
+  body, html { background: #fff !important; height: auto !important; overflow: visible !important; }
   .card { box-shadow: none; border-color: #ccc; }
   main { padding: 0 !important; }
   /* Full A4 width: drop the sidebar offset + content padding when printing */
   .app-main-col, .content-solar { padding: 0 !important; padding-inline-start: 0 !important; padding-inline-end: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; }
   html, body { width: 100% !important; }
-  body { font-size: 12.5px; }
-  .tbl th { background: #e9f4e2 !important; color: #14532d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-size: 10.5pt; }
+  a { color: inherit !important; text-decoration: none !important; }
+  img { max-width: 100%; }
+  .overflow-x-auto { overflow: visible !important; }
+  /* A4 sheet: printable area is 190mm wide (210mm - 2x10mm margins) */
+  .a4-sheet { width: 190mm; max-width: 100%; margin-inline: auto; padding: 0 !important; }
+  /* Multi-page A4: repeat table headers, never split a row or a totals/signature block */
+  table { width: 100%; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  .a4-keep { break-inside: avoid; page-break-inside: avoid; }
+  .tbl { width: 100%; font-size: 9.5pt; }
+  .tbl th { background: #e9f4e2 !important; color: #14532d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 2mm 2.4mm; font-size: 9pt; }
   .tbl tbody tr:nth-child(even) td { background: #f7faf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .tbl td, .tbl th { border-color: #dedede !important; }
-  .doc-print-tbl th { padding: 8px 10px; font-size: 12px; }
-  .doc-print-tbl td { padding: 9px 10px; font-size: 12.5px; }
+  .tbl td, .tbl th { border-color: #dedede !important; padding: 1.6mm 2.2mm; line-height: 1.45; }
+  .doc-print-tbl { width: 100%; font-size: 10pt; }
+  .doc-print-tbl th { padding: 2mm 2.5mm; font-size: 9.5pt; }
+  .doc-print-tbl td { padding: 2.1mm 2.5mm; font-size: 10pt; }
   /* Sudanese invoice table: fixed layout, header + cells share alignment */
-  .sud-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; color: #132435; font-variant-numeric: tabular-nums; }
-  .sud-tbl th { background: #1d7313 !important; color: #fff !important; font-weight: 700; font-size: 11.5px; padding: 8px; border: 1px solid #1d7313 !important; text-align: start; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .sud-tbl td { border: 1px solid #dfe6ec !important; padding: 7px 8px; vertical-align: top; line-height: 1.45; }
-  .sud-tbl .c { text-align: center; }
+  .sud-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; color: #132435; font-variant-numeric: tabular-nums; }
+  .sud-tbl th { background: #1d7313 !important; color: #fff !important; font-weight: 700; font-size: 9pt; padding: 2mm 2.2mm; border: 1px solid #1d7313 !important; text-align: start; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sud-tbl td { border: 1px solid #dfe6ec !important; padding: 1.7mm 2.2mm; vertical-align: top; line-height: 1.45; }
+  .sud-tbl .c { text-align: center; white-space: nowrap; }
+  .sud-tbl td.e { white-space: nowrap; }
   .sud-tbl .e { text-align: end; }
   .sud-tbl tbody tr:nth-child(even) td { background: #f7faf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

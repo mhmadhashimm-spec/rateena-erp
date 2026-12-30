@@ -34,7 +34,7 @@ export function CustomerStatement({ id }: { id: number }) {
         actions={<button className="btn btn-sm" onClick={() => window.print()}><Icon name="Printer" size={15} />{t("Print", "طباعة")}</button>}
       />
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 mb-4">
         <div className="card card-pad !py-3">
           <div className="text-[12px] text-muted">{t("Outstanding balance", "الرصيد المستحق")}</div>
           <div className="text-[18px] font-extrabold mt-0.5">{money(totals.outstanding)}</div>
@@ -54,7 +54,7 @@ export function CustomerStatement({ id }: { id: number }) {
         </div>
       </div>
 
-      <div className="card card-pad mb-4 anim-up">
+      <div className="card card-pad mb-4 anim-up no-print">
         <div className="grid sm:grid-cols-[200px_200px_auto] gap-3 items-end">
           <Field label={t("From", "من")}><input className="inp" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label={t("To", "إلى")}><input className="inp" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
@@ -66,8 +66,8 @@ export function CustomerStatement({ id }: { id: number }) {
         {data.entries.length === 0 ? (
           <Empty text={t("No invoices or payments in this period.", "لا فواتير ولا دفعات في هذه الفترة.")} />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="tbl min-w-[720px]">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="tbl w-full print:min-w-0">
               <thead><tr><th>{t("Date", "التاريخ")}</th><th>{t("Document", "المستند")}</th><th>{t("Type", "النوع")}</th><th className="text-end">{t("Debit", "مدين")}</th><th className="text-end">{t("Credit", "دائن")}</th><th className="text-end">{t("Balance", "الرصيد")}</th></tr></thead>
               <tbody>
                 {data.opening !== 0 && (
