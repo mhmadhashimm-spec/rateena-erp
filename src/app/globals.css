@@ -189,9 +189,9 @@ html[data-theme="dark"] .btn-primary { color: #082409; }
 .ws-chevron { color: #91a4bb; margin-inline-start: auto; flex-shrink: 0; }
 .sidebar-nav { padding: 0 13px; flex: 1; overflow-y: auto; }
 .nav-group-solar { margin-bottom: 18px; }
-.nav-label-solar { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 13px; margin-bottom: 7px; font-size: 10px; font-weight: 500; color: #7288a1; background: none; border: 0; cursor: pointer; }
-.nav-label-solar:hover { color: #91a4bb; }
-.nav-link { display: flex; align-items: center; gap: 11px; min-height: 39px; padding: 9px 13px; border-radius: 7px; color: #91a4bb; font-size: 12.5px; font-weight: 400; transition: all .15s; margin: 2px 0; }
+.nav-label-solar { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 13px; margin-bottom: 8px; font-size: 12.5px; font-weight: 700; color: #9fb6cf; background: none; border: 0; cursor: pointer; }
+.nav-label-solar:hover { color: #c3d5e8; }
+.nav-link { display: flex; align-items: center; gap: 11px; min-height: 39px; padding: 9px 13px; border-radius: 7px; color: #a8bfd6; font-size: 13.5px; font-weight: 400; transition: all .15s; margin: 2px 0; }
 .nav-link svg { color: #91a4bb; flex-shrink: 0; }
 .nav-link:hover { background: #152640; color: #f0f7ff; }
 .nav-link.active { background: linear-gradient(110deg, #31791b, #43b71c); color: #fff; font-weight: 500; box-shadow: inset 3px 0 0 #a8fd69; }
@@ -208,7 +208,7 @@ html[data-theme="dark"] .btn-primary { color: #082409; }
 .solar-note button:hover { color: #c9ff9e; }
 .sidebar-footer-solar { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #91a4bb; padding: 11px 13px 0; border-top: 1px solid rgba(255, 255, 255, .06); }
 .online-dot { width: 6px; height: 6px; border-radius: 50%; background: #49d819; box-shadow: 0 0 0 3px rgba(73, 216, 25, .1); display: inline-block; flex-shrink: 0; }
-@media (min-width: 1000px) { .nav-link { font-size: 13px; min-height: 38px; } }
+@media (min-width: 1000px) { .nav-link { font-size: 14px; min-height: 38px; } }
 @media (min-width: 1450px) { .nav-link { min-height: 41px; } }
 @media (max-height: 920px) and (min-width: 1024px) { .solar-note { display: none; } .nav-group-solar { margin-bottom: 13px; } .nav-link { min-height: 36px; } .brand-solar { padding-top: 18px; padding-bottom: 8px; } .workspace-solar { margin-bottom: 14px; } }
 
