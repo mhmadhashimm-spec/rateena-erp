@@ -361,6 +361,8 @@ html[data-theme="dark"] .chart-center-value { fill: var(--text); }
     --color-bad: #b73855; --shadow: none;
   }
   aside, header.topbar, .topbar, .no-print, .main-footer-solar { display: none !important; }
+  /* Never print preview/hosting chrome injected around the app (Arena/e2b preview bars) */
+  [id*="arena" i], [class*="arena" i], [id*="e2b" i], [class*="e2b" i], body > [id*="preview" i], body > [class*="preview" i] { display: none !important; }
   body, html { background: #fff !important; height: auto !important; overflow: visible !important; }
   .card { box-shadow: none; border-color: #ccc; }
   main { padding: 0 !important; }
